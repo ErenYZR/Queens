@@ -39,13 +39,13 @@ namespace Queens.Model
 			switch (cell.State)
 			{
 				case CellState.Empty:
-					cell.ChangeState(CellState.Queen);
+					cell.ChangeState(CellState.Cross);
 					break;
 				case CellState.Cross:
-					cell.ChangeState(CellState.Empty);
+					cell.ChangeState(CellState.Queen);
 					break;
 				case CellState.Queen:
-					cell.ChangeState(CellState.Cross);
+					cell.ChangeState(CellState.Empty);
 					break;
 
 			}
