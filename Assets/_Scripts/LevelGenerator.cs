@@ -6,8 +6,9 @@ namespace Queens.Generation
 {
 	public static class LevelGenerator
 	{
-		public static LevelData GenerateLevelWithShapes(int size, ShapePool pool)
+		public static LevelData GenerateLevelWithShapes(LevelConfig config)
 		{
+			int size = config.boardSize;
 			LevelData newLevel = ScriptableObject.CreateInstance<LevelData>();
 			newLevel.gridSize = size;
 			newLevel.regionGrid = new int[size * size];
@@ -18,13 +19,13 @@ namespace Queens.Generation
 			// ADIM 1: Tohumlarý yerleþtir
 			List<Vector2Int> queens = PlaceValidQueens(size);
 
-			// KRÝTÝK EKLENTÝ: Þekil giydirilen (Kilitli) bölgelerin listesi
+			// Þekil giydirilen (Kilitli) bölgelerin listesi
 			List<int> lockedRegions = new List<int>();
 
 			// ADIM 2 ve 3: Þekilleri çak ve kilitli listesine ekle
-			if (pool != null && pool.shapes.Count > 0)
+			if (config.shapePool != null && config.shapePool.shapes.Count > 0)
 			{
-				lockedRegions = InjectShapes(newLevel, queens, pool);
+				lockedRegions = InjectShapes(newLevel, queens, config);
 			}
 
 			// Kalan boþ kraliçeleri kendi rengine boya
@@ -41,10 +42,13 @@ namespace Queens.Generation
 			return newLevel;
 		}
 
-		private static List<int> InjectShapes(LevelData level, List<Vector2Int> queens, ShapePool pool)
+		private static List<int> InjectShapes(LevelData level, List<Vector2Int> queens, LevelConfig config)
 		{
 			int size = level.gridSize;
-			int maxShapesToInject = Random.Range(2, 5);
+
+			// Random.Range integer'da son deðeri dahil etmez, bu yüzden max + 1 yapýyoruz
+			int maxShapesToInject = Random.Range(config.minShapesToInject, config.maxShapesToInject + 1);
+			ShapePool pool = config.shapePool;
 
 			List<Vector2Int> availableQueens = new List<Vector2Int>(queens);
 			List<int> lockedRegionIds = new List<int>();
@@ -90,12 +94,15 @@ namespace Queens.Generation
 					{
 						Vector2Int pos = boardOrigin + offset;
 
+						// Sýnýr kontrolü (Haritadan dýþarý taþýyor mu?)
 						if (pos.x < 0 || pos.x >= size || pos.y < 0 || pos.y >= size)
 						{ isValid = false; break; }
 
+						// Baþka bir þeklin üstüne biniyor mu?
 						if (level.regionGrid[pos.y * size + pos.x] != -1)
 						{ isValid = false; break; }
 
+						// Baþka bir Kraliçeyi içine hapsedip yutuyor mu?
 						if (pos != targetQueen && queens.Contains(pos))
 						{ isValid = false; break; }
 
@@ -111,7 +118,7 @@ namespace Queens.Generation
 						}
 						placed = true;
 						injectedCount++;
-						lockedRegionIds.Add(regionId); // ÞEKLÝ BOZULMAMASI ÝÇÝN KÝLÝTLE!
+						lockedRegionIds.Add(regionId); // ÞEKLÝ BOZULMAMASI ÝÇÝN KÝLÝTLE
 						availableQueens.RemoveAt(qIndex);
 						break;
 					}

@@ -17,6 +17,9 @@ namespace Queens.EditorScripts
 
 			for (int i = 0; i < pool.shapes.Count; i++)
 			{
+				// ÇÝZÝMDEN ÖNCE GÜVENLÝK KONTROLÜ (Hatanýn çözüm noktasý)
+				pool.shapes[i].ValidateGrid();
+
 				EditorGUILayout.BeginVertical("box");
 
 				EditorGUILayout.BeginHorizontal();
@@ -29,19 +32,16 @@ namespace Queens.EditorScripts
 				}
 				EditorGUILayout.EndHorizontal();
 
-				// --- DÝNAMÝK BOYUT AYARI ---
 				EditorGUILayout.BeginHorizontal();
 				EditorGUILayout.LabelField("Palet Boyutu:", GUILayout.Width(80));
 				int newSize = EditorGUILayout.IntSlider(pool.shapes[i].gridSize, 3, 11);
 				if (newSize != pool.shapes[i].gridSize)
 				{
-					// Deðiþim varsa array'i yeniden boyutlandýr
 					pool.shapes[i].ResizeGrid(newSize);
 				}
 				EditorGUILayout.EndHorizontal();
 				EditorGUILayout.Space();
 
-				// Dinamik ýzgarayý çiz
 				DrawGrid(pool.shapes[i]);
 
 				EditorGUILayout.EndVertical();
@@ -50,7 +50,9 @@ namespace Queens.EditorScripts
 
 			if (GUILayout.Button("+ Yeni Þekil Ekle", GUILayout.Height(30)))
 			{
-				pool.shapes.Add(new ShapeTemplate());
+				ShapeTemplate newShape = new ShapeTemplate();
+				newShape.ValidateGrid(); // Yeni þekli de temiz baþlat
+				pool.shapes.Add(newShape);
 			}
 
 			if (GUI.changed)
