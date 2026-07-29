@@ -4,6 +4,7 @@ using Queens.Model;
 using Queens.Data;
 using Queens.View;
 using Queens.Generation;
+using System.Collections.Generic;
 
 namespace Queens.Controller
 {
@@ -13,12 +14,11 @@ namespace Queens.Controller
 		[SerializeField] private LevelData currentLevel;
 		[SerializeField] private CellView cellPrefab;
 		[SerializeField] private Transform gridParent;
+		[SerializeField] private ShapePool shapePool;
 
-		// Sadece bölüm bitince çýkan buton (eski)
-		[SerializeField] private Button nextLevelButton;
-
-		// Her zaman ekranda duracak yeni buton
-		[SerializeField] private Button randomLevelButton;
+		[SerializeField] private Button randomLevelButton; // Yeni Bölüm Üret Butonu
+		[SerializeField] private Button nextStepButton;    // ÝLERÝ Butonu
+		[SerializeField] private Button prevStepButton;    // GERÝ Butonu
 
 		[Header("Settings")]
 		[SerializeField] private Color[] regionColors;
@@ -26,106 +26,91 @@ namespace Queens.Controller
 		private GameBoard _board;
 		private CellView[,] _cellViews;
 
-		private Coroutine _generationRoutine;
+		// Zaman Çizelgesi (Timeline) Deðiþkenleri
+		private List<Vector3Int> _currentDebugSteps = new List<Vector3Int>();
+		private int _currentStepIndex = -1;
+		private bool _isCurrentLevelSolvable = false;
 
 		private void Start()
 		{
-			if (nextLevelButton != null) { nextLevelButton.onClick.AddListener(OnNextLevelClicked); nextLevelButton.gameObject.SetActive(false); }
-			if (randomLevelButton != null) { randomLevelButton.onClick.AddListener(StartVisualGeneration); }
+			if (randomLevelButton != null) randomLevelButton.onClick.AddListener(GenerateAndTestLevel);
+			if (nextStepButton != null) nextStepButton.onClick.AddListener(OnNextStepClicked);
+			if (prevStepButton != null) prevStepButton.onClick.AddListener(OnPrevStepClicked);
 
-			StartVisualGeneration(); // Oyun açýlýnca otomatik baþla
+			UpdateButtonStates();
+			GenerateAndTestLevel(); // Oyun açýlýnca otomatik üret
 		}
 
-		private void OnNextLevelClicked()
+		private void GenerateAndTestLevel()
 		{
-			if (nextLevelButton != null) nextLevelButton.gameObject.SetActive(false);
-			StartVisualGeneration();
+			// 1. Yeni harita üret
+			LevelData newLevel = LevelGenerator.GenerateLevelWithShapes(6, shapePool);
+			LoadLevel(newLevel);
+
+			// 2. Botu çalýþtýrýp hamle dizisini al
+			_isCurrentLevelSolvable = HumanLogicSolver.IsSolvableWithoutGuessing(newLevel);
+
+			// Botun adýmlarýný hafýzaya (zaman çizelgesine) kopyala
+			_currentDebugSteps = new List<Vector3Int>(HumanLogicSolver.debugSteps);
+			_currentStepIndex = -1; // En baþa (hiçbir hamle yapýlmamýþ ana) sar
+
+			if (_isCurrentLevelSolvable)
+				Debug.Log("<color=green>BAÞARILI!</color> Harita tahmin edilmeden çözülebiliyor. (Adýmlarý incele)");
+			else
+				Debug.LogWarning("<color=red>BOT TIKANDI!</color> Ýleri sararak nerede takýldýðýný bul.");
+
+			DrawBoardAtCurrentStep();
 		}
 
-		private void StartVisualGeneration()
+		private void OnNextStepClicked()
 		{
-			if (_generationRoutine != null) StopCoroutine(_generationRoutine);
-			_generationRoutine = StartCoroutine(VisualGenerationLoop());
-		}
-
-		private System.Collections.IEnumerator VisualGenerationLoop()
-		{
-			bool levelFound = false;
-
-			while (!levelFound)
+			if (_currentStepIndex < _currentDebugSteps.Count - 1)
 			{
-				// 1. Rastgele Ham Harita Üret
-				LevelData newLevel = LevelGenerator.GenerateRawLevel(6);
-				LoadLevel(newLevel);
-
-				yield return new WaitForSeconds(0.5f); // Harita ilk oluþtuðunda yarým saniye görelim
-
-				// 2. Botu çalýþtýrýp hamle dizisini al
-				bool isSolvable = HumanLogicSolver.IsSolvableWithoutGuessing(newLevel);
-
-				// 3. Botun hamlelerini sinema gibi izle
-				foreach (var step in HumanLogicSolver.debugSteps)
-				{
-					int x = step.x;
-					int y = step.y;
-					CellState newState = step.z == 1 ? CellState.Queen : CellState.Cross;
-
-					_board.GetCell(x, y).ChangeState(newState);
-					_cellViews[x, y].UpdateVisual(newState);
-
-					yield return new WaitForSeconds(0.05f); // Animasyon hýzý (çok yavaþ olmasýn)
-				}
-
-				if (isSolvable)
-				{
-					Debug.Log("<color=green>BAÞARILI!</color> Kusursuz bir harita bulundu.");
-					levelFound = true; // Döngüyü kýr
-
-					yield return new WaitForSeconds(2f); // Çözümü 2 saniye övünerek göster
-					ResetBoard(); // Oynaman için tahtayý temizle
-				}
-				else
-				{
-					Debug.LogWarning("<color=red>BOT TIKANDI!</color> Hatayý incelemeniz için 3 saniye bekleniyor...");
-					yield return new WaitForSeconds(3f); // Týkandýðý yeri inceleme süresi
-				}
+				_currentStepIndex++;
+				DrawBoardAtCurrentStep();
 			}
 		}
 
-		private void ResetBoard()
+		private void OnPrevStepClicked()
 		{
+			if (_currentStepIndex >= 0)
+			{
+				_currentStepIndex--;
+				DrawBoardAtCurrentStep();
+			}
+		}
+
+		private void DrawBoardAtCurrentStep()
+		{
+			// Önce tahtayý tamamen temizle (0. adýma dön)
 			for (int x = 0; x < _board.Size; x++)
 			{
 				for (int y = 0; y < _board.Size; y++)
 				{
 					_board.GetCell(x, y).ChangeState(CellState.Empty);
-					_cellViews[x, y].UpdateVisual(CellState.Empty);
+					if (_cellViews != null && _cellViews[x, y] != null)
+						_cellViews[x, y].UpdateVisual(CellState.Empty);
 				}
 			}
-		}
 
-		private System.Collections.IEnumerator PlayBotSteps()
-		{
-			yield return new WaitForSeconds(1f); // Baþlamadan önce 1 saniye bekle
-
-			foreach (var step in HumanLogicSolver.debugSteps)
+			// 0'dan _currentStepIndex'e kadar olan tüm adýmlarý hýzlýca uygula
+			for (int i = 0; i <= _currentStepIndex; i++)
 			{
-				int x = step.x;
-				int y = step.y;
-				int state = step.z; // 1: Kraliçe, 2: Çarpý
+				var step = _currentDebugSteps[i];
+				CellState newState = step.z == 1 ? CellState.Queen : CellState.Cross;
 
-				CellState newState = state == 1 ? CellState.Queen : CellState.Cross;
-
-				// Arka plan verisini güncelle
-				_board.GetCell(x, y).ChangeState(newState);
-				// UI'ý güncelle
-				_cellViews[x, y].UpdateVisual(newState);
-
-				// Her hamle arasý 0.15 saniye bekle (Hýzlandýrmak istersen düþür)
-				yield return new WaitForSeconds(0.15f);
+				_board.GetCell(step.x, step.y).ChangeState(newState);
+				_cellViews[step.x, step.y].UpdateVisual(newState);
 			}
 
-			Debug.Log("Botun aklýnýn durduðu ve takýldýðý son nokta burasý!");
+			UpdateButtonStates();
+		}
+
+		private void UpdateButtonStates()
+		{
+			// Eðer en baþtaysak geri butonunu kapat, en sondayak ileri butonunu kapat.
+			if (prevStepButton != null) prevStepButton.interactable = (_currentStepIndex >= 0);
+			if (nextStepButton != null) nextStepButton.interactable = (_currentStepIndex < _currentDebugSteps.Count - 1);
 		}
 
 		private void LoadLevel(LevelData levelData)
@@ -155,6 +140,7 @@ namespace Queens.Controller
 
 		private void OnCellClicked(int x, int y)
 		{
+			// Debug esnasýnda týklamaya izin vermek kafa karýþtýrabilir ama istersen açýk kalsýn:
 			_board.ToggleCellState(x, y);
 			CellState newState = _board.GetCell(x, y).State;
 			_cellViews[x, y].UpdateVisual(newState);
@@ -162,23 +148,6 @@ namespace Queens.Controller
 			if (RuleValidator.IsGameWon(_board))
 			{
 				Debug.Log("Bölüm Tamamlandý!");
-				if (nextLevelButton != null) nextLevelButton.gameObject.SetActive(true);
-			}
-		}
-
-		// Yeni bölüm üretme iþlemini tek bir metoda topladýk
-		private void GenerateNewRandomLevel()
-		{
-			LevelData newLevel = LevelGenerator.GenerateRandomLevel(8);
-
-			if (newLevel != null)
-			{
-				LoadLevel(newLevel);
-			}
-			else
-			{
-				Debug.LogWarning("Prosedürel harita üretilemedi, yedek harita (currentLevel) yükleniyor.");
-				LoadLevel(currentLevel);
 			}
 		}
 	}
