@@ -45,8 +45,6 @@ namespace Queens.Generation
 		private static List<int> InjectShapes(LevelData level, List<Vector2Int> queens, LevelConfig config)
 		{
 			int size = level.gridSize;
-
-			// Random.Range integer'da son deðeri dahil etmez, bu yüzden max + 1 yapýyoruz
 			int maxShapesToInject = Random.Range(config.minShapesToInject, config.maxShapesToInject + 1);
 			ShapePool pool = config.shapePool;
 
@@ -60,10 +58,7 @@ namespace Queens.Generation
 			{
 				attempts++;
 
-				int qIndex = Random.Range(0, availableQueens.Count);
-				Vector2Int targetQueen = availableQueens[qIndex];
-
-				// Aðýrlýða göre seçim yap
+				// 1. ÖNCE ÞEKLÝ SEÇÝYORUZ (Aðýrlýða göre)
 				int totalWeight = 0;
 				foreach (var s in pool.shapes) totalWeight += s.spawnWeight;
 
@@ -79,52 +74,62 @@ namespace Queens.Generation
 				List<Vector2Int> offsets = selectedShape.GetOffsets();
 				if (offsets.Count == 0) continue;
 
-				List<Vector2Int> shuffledOffsets = new List<Vector2Int>(offsets);
-				ShuffleList(shuffledOffsets);
+				// 2. SEÇÝLEN ÞEKLE UYGUN BÝR KRALÝÇE ARIYORUZ
+				List<Vector2Int> shuffledQueens = new List<Vector2Int>(availableQueens);
+				ShuffleList(shuffledQueens); // Kraliçeleri karýþtýr ki hep ayný köþeden baþlamasýn
 
 				bool placed = false;
 
-				foreach (var anchorOffset in shuffledOffsets)
+				foreach (var targetQueen in shuffledQueens)
 				{
-					Vector2Int boardOrigin = targetQueen - anchorOffset;
-					bool isValid = true;
-					List<Vector2Int> finalPositions = new List<Vector2Int>();
+					List<Vector2Int> shuffledOffsets = new List<Vector2Int>(offsets);
+					ShuffleList(shuffledOffsets);
 
-					foreach (var offset in offsets)
+					foreach (var anchorOffset in shuffledOffsets)
 					{
-						Vector2Int pos = boardOrigin + offset;
+						Vector2Int boardOrigin = targetQueen - anchorOffset;
+						bool isValid = true;
+						List<Vector2Int> finalPositions = new List<Vector2Int>();
 
-						// Sýnýr kontrolü (Haritadan dýþarý taþýyor mu?)
-						if (pos.x < 0 || pos.x >= size || pos.y < 0 || pos.y >= size)
-						{ isValid = false; break; }
-
-						// Baþka bir þeklin üstüne biniyor mu?
-						if (level.regionGrid[pos.y * size + pos.x] != -1)
-						{ isValid = false; break; }
-
-						// Baþka bir Kraliçeyi içine hapsedip yutuyor mu?
-						if (pos != targetQueen && queens.Contains(pos))
-						{ isValid = false; break; }
-
-						finalPositions.Add(pos);
-					}
-
-					if (isValid)
-					{
-						int regionId = queens.IndexOf(targetQueen);
-						foreach (var pos in finalPositions)
+						foreach (var offset in offsets)
 						{
-							level.regionGrid[pos.y * size + pos.x] = regionId;
-						}
-						placed = true;
-						injectedCount++;
-						lockedRegionIds.Add(regionId); // ÞEKLÝ BOZULMAMASI ÝÇÝN KÝLÝTLE
-						availableQueens.RemoveAt(qIndex);
-						break;
-					}
-				}
+							Vector2Int pos = boardOrigin + offset;
 
-				if (!placed) availableQueens.RemoveAt(qIndex);
+							// Sýnýr kontrolü
+							if (pos.x < 0 || pos.x >= size || pos.y < 0 || pos.y >= size)
+							{ isValid = false; break; }
+
+							// Baþka bir þeklin üstüne biniyor mu?
+							if (level.regionGrid[pos.y * size + pos.x] != -1)
+							{ isValid = false; break; }
+
+							// Baþka bir Kraliçeyi içine hapsediyor mu?
+							if (pos != targetQueen && queens.Contains(pos))
+							{ isValid = false; break; }
+
+							finalPositions.Add(pos);
+						}
+
+						if (isValid)
+						{
+							// Mükemmel yeri bulduk, þekli haritaya çak!
+							int regionId = queens.IndexOf(targetQueen);
+							foreach (var pos in finalPositions)
+							{
+								level.regionGrid[pos.y * size + pos.x] = regionId;
+							}
+							placed = true;
+							injectedCount++;
+							lockedRegionIds.Add(regionId);
+
+							// Yerleþtiði kraliçeyi uygunlar listesinden kalýcý olarak çýkar
+							availableQueens.Remove(targetQueen);
+							break; // Kancalarý denemeyi býrak
+						}
+					}
+
+					if (placed) break; // Uygun kraliçeyi bulduk, diðer kraliçelere bakmayý býrak
+				}
 			}
 
 			return lockedRegionIds;
@@ -311,6 +316,65 @@ namespace Queens.Generation
 				list[i] = list[randomIndex];
 				list[randomIndex] = temp;
 			}
+		}
+
+		public static bool AreRegionsContiguous(LevelData level)
+		{
+			int size = level.gridSize;
+			int numRegions = size;
+
+			for (int i = 0; i < numRegions; i++)
+			{
+				int totalCells = 0;
+				Vector2Int startCell = new Vector2Int(-1, -1);
+
+				for (int y = 0; y < size; y++)
+				{
+					for (int x = 0; x < size; x++)
+					{
+						if (level.regionGrid[y * size + x] == i)
+						{
+							totalCells++;
+							if (startCell.x == -1) startCell = new Vector2Int(x, y);
+						}
+					}
+				}
+
+				if (totalCells == 0) continue;
+
+				int connectedCells = 0;
+				bool[] visited = new bool[size * size];
+				Queue<Vector2Int> queue = new Queue<Vector2Int>();
+
+				queue.Enqueue(startCell);
+				visited[startCell.y * size + startCell.x] = true;
+
+				Vector2Int[] dirs = { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right };
+
+				while (queue.Count > 0)
+				{
+					Vector2Int current = queue.Dequeue();
+					connectedCells++;
+
+					foreach (var dir in dirs)
+					{
+						Vector2Int neighbor = current + dir;
+						if (neighbor.x >= 0 && neighbor.x < size && neighbor.y >= 0 && neighbor.y < size)
+						{
+							int nIdx = neighbor.y * size + neighbor.x;
+							if (!visited[nIdx] && level.regionGrid[nIdx] == i)
+							{
+								visited[nIdx] = true;
+								queue.Enqueue(neighbor);
+							}
+						}
+					}
+				}
+
+				if (connectedCells != totalCells) return false;
+			}
+
+			return true;
 		}
 	}
 }

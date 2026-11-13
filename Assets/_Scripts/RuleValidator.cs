@@ -5,10 +5,8 @@ namespace Queens.Model
 {
 	public static class RuleValidator
 	{
-		// Tahtada hata (kural ihlali) olup olmadýðýný kontrol eder
 		public static bool IsBoardValid(GameBoard board)
 		{
-			// Satýr, Sütun ve Bölge kraliçe sayýlarýný tutacak yapýlar
 			int[] rowQueens = new int[board.Size];
 			int[] colQueens = new int[board.Size];
 			Dictionary<int, int> regionQueens = new Dictionary<int, int>();
@@ -20,25 +18,39 @@ namespace Queens.Model
 					Cell cell = board.GetCell(x, y);
 					if (cell.State != CellState.Queen) continue;
 
-					// 1. Ayný satýrda veya sütunda birden fazla kraliçe olamaz
-					if (++rowQueens[y] > 1) return false;
-					if (++colQueens[x] > 1) return false;
+					// 1. Satýr / Sütun Kontrolü
+					if (++rowQueens[y] > 1)
+					{
+						Debug.LogWarning($"HATA: {y}. Satýrda birden fazla kraliçe var!");
+						return false;
+					}
+					if (++colQueens[x] > 1)
+					{
+						Debug.LogWarning($"HATA: {x}. Sütunda birden fazla kraliçe var!");
+						return false;
+					}
 
-					// 2. Ayný bölgede birden fazla kraliçe olamaz
+					// 2. Bölge Kontrolü
 					if (!regionQueens.ContainsKey(cell.RegionId))
 						regionQueens[cell.RegionId] = 0;
 
-					if (++regionQueens[cell.RegionId] > 1) return false;
+					if (++regionQueens[cell.RegionId] > 1)
+					{
+						Debug.LogWarning($"HATA: {cell.RegionId} numaralý bölgede birden fazla kraliçe var!");
+						return false;
+					}
 
-					// 3. Çapraz temas kontrolü (Chebyshev mesafesi)
-					if (HasDiagonalContact(board, x, y)) return false;
+					// 3. Çapraz Temas Kontrolü
+					if (HasDiagonalContact(board, x, y))
+					{
+						Debug.LogWarning($"HATA: ({x}, {y}) konumundaki kraliçenin çaprazýnda baþka kraliçe var!");
+						return false;
+					}
 				}
 			}
-
-			return true; // Hiçbir kural ihlal edilmedi
+			return true;
 		}
 
-		// Oyunun kazanýlýp kazanýlmadýðýný kontrol eder
 		public static bool IsGameWon(GameBoard board)
 		{
 			if (!IsBoardValid(board)) return false;
@@ -53,11 +65,14 @@ namespace Queens.Model
 				}
 			}
 
-			// Kurallara uygun þekilde, tahta boyutu kadar kraliçe yerleþtirilmiþse oyun biter
-			return totalQueens == board.Size;
+			if (totalQueens != board.Size)
+			{
+				return false;
+			}
+
+			return true;
 		}
 
-		// Verilen koordinattaki kraliçenin çaprazýnda baþka kraliçe var mý?
 		private static bool HasDiagonalContact(GameBoard board, int x, int y)
 		{
 			int[] dx = { -1, 1, -1, 1 };
