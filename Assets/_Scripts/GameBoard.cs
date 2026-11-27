@@ -1,3 +1,4 @@
+using System;
 using Queens.Data;
 
 namespace Queens.Model
@@ -7,12 +8,15 @@ namespace Queens.Model
 		public int Size { get; private set; }
 		private Cell[,] _grid;
 
+		// Observer Pattern: Model deÄŸiÅŸtiÄŸinde View'Ä± haberdar eder (Model View'Ä± tanÄ±maz!)
+		public event Action<int, int, CellState> OnCellStateChanged;
+
 		public GameBoard(LevelData levelData)
 		{
 			Size = levelData.gridSize;
 			_grid = new Cell[Size, Size];
 
-			// Veriden okuyup mantýksal hücreleri oluþturuyoruz
+			// Veriden okuyup mantÄ±ksal hÃ¼creleri oluÅŸturuyoruz
 			for (int x = 0; x < Size; x++)
 			{
 				for (int y = 0; y < Size; y++)
@@ -29,26 +33,34 @@ namespace Queens.Model
 			return _grid[x, y];
 		}
 
-		// Oyuncunun hamlesini iþleyen metod
+		public void SetCellState(int x, int y, CellState newState)
+		{
+			Cell cell = GetCell(x, y);
+			if (cell == null || cell.State == newState) return;
+
+			cell.ChangeState(newState);
+			OnCellStateChanged?.Invoke(x, y, newState);
+		}
+
+		public static CellState GetNextToggleState(CellState current)
+		{
+			// State Machine: BoÅŸ -> Ã‡arpÄ± -> KraliÃ§e -> BoÅŸ
+			switch (current)
+			{
+				case CellState.Empty: return CellState.Cross;
+				case CellState.Cross: return CellState.Queen;
+				case CellState.Queen: return CellState.Empty;
+				default: return CellState.Empty;
+			}
+		}
+
+		// Oyuncunun hamlesini iÅŸleyen metod
 		public void ToggleCellState(int x, int y)
 		{
 			Cell cell = GetCell(x, y);
 			if (cell == null) return;
 
-			// State Machine: Boþ -> Çarpý -> Kraliçe ->  Boþ
-			switch (cell.State)
-			{
-				case CellState.Empty:
-					cell.ChangeState(CellState.Cross);
-					break;
-				case CellState.Cross:
-					cell.ChangeState(CellState.Queen);
-					break;
-				case CellState.Queen:
-					cell.ChangeState(CellState.Empty);
-					break;
-
-			}
+			SetCellState(x, y, GetNextToggleState(cell.State));
 		}
 	}
 }

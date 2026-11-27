@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Queens.Data
@@ -12,6 +13,8 @@ namespace Queens.Data
 		[Header("Region Mapping")]
 		[Tooltip("Soldan saða, aþaðýdan yukarýya doðru her hücrenin Bölge ID'sini tutar.")]
 		public int[] regionGrid;
+
+		public List<Vector2Int> solutionQueens = new List<Vector2Int>();
 
 		// X ve Y koordinatýný tek boyutlu dizi indeksine çeviren yardýmcý metod
 		public int GetRegionId(int x, int y)

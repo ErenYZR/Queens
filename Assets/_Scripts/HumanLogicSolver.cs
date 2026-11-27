@@ -1,23 +1,36 @@
-using UnityEngine;
 using Queens.Data;
+using Queens.Model;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace Queens.Generation
 {
+	public struct LogicalHint
+	{
+		public bool Found;
+		public Vector2Int Position;
+		public CellState SuggestedState;
+	}
+
 	public static class HumanLogicSolver
 	{
-		// KAYIT CÝHAZIMIZ: X, Y ve Durum (1: Kraliçe, 2: Çarpý)
-		public static List<Vector3Int> debugSteps = new List<Vector3Int>();
-
-		public static bool IsSolvableWithoutGuessing(LevelData level)
+		// KAYIT CÄ°HAZIMIZ: X, Y ve Durum (1: KraliÃ§e, 2: Ã‡arpÄ±)
+		
+		public static bool IsSolvableWithoutGuessing(LevelData levelData)
 		{
-			int size = level.gridSize;
+			var bp = new LevelBlueprint(levelData.gridSize);
+			System.Array.Copy(levelData.regionGrid, bp.RegionGrid, bp.RegionGrid.Length);
+			return IsSolvableWithoutGuessing(bp);
+		}
+
+		public static bool IsSolvableWithoutGuessing(LevelBlueprint level)
+		{
+			int size = level.GridSize;
 			int[,] state = new int[size, size];
 			int queensPlaced = 0;
 			bool changed = true;
 
-			debugSteps.Clear(); // Yeni teste baþlarken eski kaydý sil
-
+			
 			int maxIterations = size * size;
 			int iterations = 0;
 
@@ -43,7 +56,7 @@ namespace Queens.Generation
 			return queensPlaced == size;
 		}
 
-		private static bool TryPlaceQueen(int[,] state, LevelData level, int size, List<Vector2Int> cells, ref int queensPlaced)
+		private static bool TryPlaceQueen(int[,] state, LevelBlueprint level, int size, List<Vector2Int> cells, ref int queensPlaced)
 		{
 			int emptyCount = 0;
 			Vector2Int lastEmpty = Vector2Int.zero;
@@ -57,17 +70,15 @@ namespace Queens.Generation
 
 			if (hasQueen || emptyCount != 1) return false;
 
-			PlaceQueenAndCrossOut(state, level, lastEmpty.x, lastEmpty.y, size, true); // true = Gerçek hamle, kaydet
+			PlaceQueenAndCrossOut(state, level, lastEmpty.x, lastEmpty.y, size, true); // true = GerÃ§ek hamle, kaydet
 			queensPlaced++;
 			return true;
 		}
 
-		// isRealMove parametresi ile simülasyonlarý kaydetmeyi engelliyoruz
-		private static void PlaceQueenAndCrossOut(int[,] state, LevelData level, int x, int y, int size, bool isRealMove)
+		// isRealMove parametresi ile simÃ¼lasyonlarÄ± kaydetmeyi engelliyoruz
+		private static void PlaceQueenAndCrossOut(int[,] state, LevelBlueprint level, int x, int y, int size, bool isRealMove)
 		{
 			state[x, y] = 1;
-			if (isRealMove) debugSteps.Add(new Vector3Int(x, y, 1));
-
 			int regionId = level.GetRegionId(x, y);
 
 			for (int i = 0; i < size; i++)
@@ -83,13 +94,12 @@ namespace Queens.Generation
 					if ((isSameRowOrCol || isTouching || isSameRegion) && state[i, j] == 0)
 					{
 						state[i, j] = 2;
-						if (isRealMove) debugSteps.Add(new Vector3Int(i, j, 2));
-					}
+						}
 				}
 			}
 		}
 
-		private static bool ApplyAdvancedDeductions(int[,] state, LevelData level, int size)
+		private static bool ApplyAdvancedDeductions(int[,] state, LevelBlueprint level, int size)
 		{
 			bool changed = false;
 			for (int region = 0; region < size; region++)
@@ -102,14 +112,14 @@ namespace Queens.Generation
 						int rowY = emptyCells[0].y;
 						for (int x = 0; x < size; x++)
 							if (level.GetRegionId(x, rowY) != region && state[x, rowY] == 0)
-							{ state[x, rowY] = 2; debugSteps.Add(new Vector3Int(x, rowY, 2)); changed = true; }
+							{ state[x, rowY] = 2; changed = true; }
 					}
 					if (emptyCells.TrueForAll(c => c.x == emptyCells[0].x))
 					{
 						int colX = emptyCells[0].x;
 						for (int y = 0; y < size; y++)
 							if (level.GetRegionId(colX, y) != region && state[colX, y] == 0)
-							{ state[colX, y] = 2; debugSteps.Add(new Vector3Int(colX, y, 2)); changed = true; }
+							{ state[colX, y] = 2; changed = true; }
 					}
 				}
 			}
@@ -123,7 +133,7 @@ namespace Queens.Generation
 					for (int x = 0; x < size; x++)
 						for (int y = 0; y < size; y++)
 							if (level.GetRegionId(x, y) == reg && y != i && state[x, y] == 0)
-							{ state[x, y] = 2; debugSteps.Add(new Vector3Int(x, y, 2)); changed = true; }
+							{ state[x, y] = 2; changed = true; }
 				}
 
 				var emptyInCol = GetCellsInLine(size, i, false).FindAll(c => state[c.x, c.y] == 0);
@@ -133,13 +143,13 @@ namespace Queens.Generation
 					for (int x = 0; x < size; x++)
 						for (int y = 0; y < size; y++)
 							if (level.GetRegionId(x, y) == reg && x != i && state[x, y] == 0)
-							{ state[x, y] = 2; debugSteps.Add(new Vector3Int(x, y, 2)); changed = true; }
+							{ state[x, y] = 2; changed = true; }
 				}
 			}
 			return changed;
 		}
 
-		private static bool ApplyLightweightLookahead(int[,] state, LevelData level, int size)
+		private static bool ApplyLightweightLookahead(int[,] state, LevelBlueprint level, int size)
 		{
 			bool changed = false;
 			for (int x = 0; x < size; x++)
@@ -151,7 +161,7 @@ namespace Queens.Generation
 						if (WouldPlacingQueenBreakGameLight(state, level, x, y, size))
 						{
 							state[x, y] = 2;
-							debugSteps.Add(new Vector3Int(x, y, 2)); // Çýkarým gerçek bir hamledir, kaydet.
+							// Ã‡Ä±karÄ±m gerÃ§ek bir hamledir, kaydet.
 							changed = true;
 						}
 					}
@@ -160,11 +170,11 @@ namespace Queens.Generation
 			return changed;
 		}
 
-		private static bool WouldPlacingQueenBreakGameLight(int[,] state, LevelData level, int testX, int testY, int size)
+		private static bool WouldPlacingQueenBreakGameLight(int[,] state, LevelBlueprint level, int testX, int testY, int size)
 		{
 			int[,] tempState = (int[,])state.Clone();
 
-			// Simülasyon yapýyoruz, O YÜZDEN isRealMove = false (kameraya yakalanmasýn)
+			// SimÃ¼lasyon yapÄ±yoruz, O YÃœZDEN isRealMove = false (kameraya yakalanmasÄ±n)
 			PlaceQueenAndCrossOut(tempState, level, testX, testY, size, false);
 
 			for (int r = 0; r < size; r++) if (IsAreaDead(tempState, GetCellsInRegion(level, r, size))) return true;
@@ -186,7 +196,7 @@ namespace Queens.Generation
 			return queenCount == 0 && emptyCount == 0;
 		}
 
-		private static List<Vector2Int> GetCellsInRegion(LevelData level, int regionId, int size)
+		private static List<Vector2Int> GetCellsInRegion(LevelBlueprint level, int regionId, int size)
 		{
 			var cells = new List<Vector2Int>();
 			for (int x = 0; x < size; x++)
@@ -203,33 +213,33 @@ namespace Queens.Generation
 			return cells;
 		}
 
-		private static bool ApplySubsetDeductions(int[,] state, LevelData level, int size)
+		private static bool ApplySubsetDeductions(int[,] state, LevelBlueprint level, int size)
 		{
 			bool changed = false;
-			int limit = 1 << size; // 2^size kadar kombinasyon var (Örn: 8 için 256)
+			int limit = 1 << size; // 2^size kadar kombinasyon var (Ã–rn: 8 iÃ§in 256)
 
-			// Tüm ikili, üçlü, dörtlü... satýr/sütun/bölge kombinasyonlarýný tara
+			// TÃ¼m ikili, Ã¼Ã§lÃ¼, dÃ¶rtlÃ¼... satÄ±r/sÃ¼tun/bÃ¶lge kombinasyonlarÄ±nÄ± tara
 			for (int mask = 1; mask < limit; mask++)
 			{
 				int k = 0;
 				for (int i = 0; i < size; i++) if ((mask & (1 << i)) != 0) k++;
 
-				if (k < 2 || k >= size) continue; // 1'leri önceki aþama çözüyor, tamamýný aramaya da gerek yok.
+				if (k < 2 || k >= size) continue; // 1'leri Ã¶nceki aÅŸama Ã§Ã¶zÃ¼yor, tamamÄ±nÄ± aramaya da gerek yok.
 
-				// 1. Satýrlara bak (K adet satýrda tam K adet renk mi var?)
+				// 1. SatÄ±rlara bak (K adet satÄ±rda tam K adet renk mi var?)
 				if (CheckLineSubset(state, level, size, mask, k, true)) changed = true;
 
-				// 2. Sütunlara bak (K adet sütunda tam K adet renk mi var?)
+				// 2. SÃ¼tunlara bak (K adet sÃ¼tunda tam K adet renk mi var?)
 				if (CheckLineSubset(state, level, size, mask, k, false)) changed = true;
 
-				// 3. Bölgelere bak (K adet renk, tam K adet satýra veya sütuna mý sýkýþmýþ?)
+				// 3. BÃ¶lgelere bak (K adet renk, tam K adet satÄ±ra veya sÃ¼tuna mÄ± sÄ±kÄ±ÅŸmÄ±ÅŸ?)
 				if (CheckRegionSubset(state, level, size, mask, k)) changed = true;
 			}
 
 			return changed;
 		}
 
-		private static bool CheckLineSubset(int[,] state, LevelData level, int size, int mask, int k, bool isRow)
+		private static bool CheckLineSubset(int[,] state, LevelBlueprint level, int size, int mask, int k, bool isRow)
 		{
 			bool changed = false;
 			HashSet<int> colorsInLines = new HashSet<int>();
@@ -244,10 +254,10 @@ namespace Queens.Generation
 				}
 			}
 
-			// Eðer tam K adet satýrda, sadece K adet renk varsa... BÝNGO!
+			// EÄŸer tam K adet satÄ±rda, sadece K adet renk varsa... BÄ°NGO!
 			if (colorsInLines.Count == k)
 			{
-				// Bu renklerin, BU SATIRLAR DIÞINDAKÝ tüm hücrelerini çarpýla!
+				// Bu renklerin, BU SATIRLAR DIÅžINDAKÄ° tÃ¼m hÃ¼crelerini Ã§arpÄ±la!
 				foreach (int color in colorsInLines)
 				{
 					var cellsInColor = GetCellsInRegion(level, color, size);
@@ -256,10 +266,10 @@ namespace Queens.Generation
 						if (state[cell.x, cell.y] == 0)
 						{
 							int lineIndex = isRow ? cell.y : cell.x;
-							if ((mask & (1 << lineIndex)) == 0) // Eðer bu hücrenin satýrý/sütunu bizim Kilitli Kümeye dahil deðilse
+							if ((mask & (1 << lineIndex)) == 0) // EÄŸer bu hÃ¼crenin satÄ±rÄ±/sÃ¼tunu bizim Kilitli KÃ¼meye dahil deÄŸilse
 							{
 								state[cell.x, cell.y] = 2;
-								debugSteps.Add(new Vector3Int(cell.x, cell.y, 2)); // Kameraya kaydet
+								// Kameraya kaydet
 								changed = true;
 							}
 						}
@@ -269,7 +279,7 @@ namespace Queens.Generation
 			return changed;
 		}
 
-		private static bool CheckRegionSubset(int[,] state, LevelData level, int size, int mask, int k)
+		private static bool CheckRegionSubset(int[,] state, LevelBlueprint level, int size, int mask, int k)
 		{
 			bool changed = false;
 			HashSet<int> rowsInColors = new HashSet<int>();
@@ -291,7 +301,7 @@ namespace Queens.Generation
 				}
 			}
 
-			// K adet renk, K adet satýra sýkýþmýþsa o satýrlardaki DÝÐER renklere çarpý at
+			// K adet renk, K adet satÄ±ra sÄ±kÄ±ÅŸmÄ±ÅŸsa o satÄ±rlardaki DÄ°ÄžER renklere Ã§arpÄ± at
 			if (rowsInColors.Count == k)
 			{
 				foreach (int row in rowsInColors)
@@ -301,13 +311,13 @@ namespace Queens.Generation
 					{
 						if (state[cell.x, cell.y] == 0 && (mask & (1 << level.GetRegionId(cell.x, cell.y))) == 0)
 						{
-							state[cell.x, cell.y] = 2; debugSteps.Add(new Vector3Int(cell.x, cell.y, 2)); changed = true;
+							state[cell.x, cell.y] = 2; changed = true;
 						}
 					}
 				}
 			}
 
-			// K adet renk, K adet sütuna sýkýþmýþsa o sütunlardaki DÝÐER renklere çarpý at
+			// K adet renk, K adet sÃ¼tuna sÄ±kÄ±ÅŸmÄ±ÅŸsa o sÃ¼tunlardaki DÄ°ÄžER renklere Ã§arpÄ± at
 			if (colsInColors.Count == k)
 			{
 				foreach (int col in colsInColors)
@@ -317,12 +327,95 @@ namespace Queens.Generation
 					{
 						if (state[cell.x, cell.y] == 0 && (mask & (1 << level.GetRegionId(cell.x, cell.y))) == 0)
 						{
-							state[cell.x, cell.y] = 2; debugSteps.Add(new Vector3Int(cell.x, cell.y, 2)); changed = true;
+							state[cell.x, cell.y] = 2; changed = true;
 						}
 					}
 				}
 			}
 			return changed;
+		}
+
+		public static LogicalHint GetNextLogicalHint(GameBoard board)
+		{
+			int size = board.Size;
+
+			// KURAL 1: Zaten yerleÅŸtirilmiÅŸ bir kraliÃ§e varsa, onun satÄ±r, sÃ¼tun, bÃ¶lge 
+			// ve Ã§aprazÄ±ndaki tÃ¼m boÅŸluklar kesinlikle Ã‡ARPI olmalÄ±dÄ±r.
+			for (int y = 0; y < size; y++)
+			{
+				for (int x = 0; x < size; x++)
+				{
+					if (board.GetCell(x, y).State == CellState.Queen)
+					{
+						// Bu kraliÃ§enin etrafÄ±nda hala 'BoÅŸ' (Empty) olan bir yer bulursak,
+						// oyuncuya "BurayÄ± Ã§arpÄ± yapmalÄ±sÄ±n" ipucunu ver.
+						LogicalHint crossHint = FindEmptyCellToCross(board, x, y);
+						if (crossHint.Found) return crossHint;
+					}
+				}
+			}
+
+			// KURAL 2: Bir bÃ¶lgede hiÃ§ kraliÃ§e yoksa ve sadece TEK BÄ°R BOÅž HÃœCRE kaldÄ±ysa, 
+			// orasÄ± kesinlikle KRALÄ°Ã‡E olmalÄ±dÄ±r. (AynÄ± mantÄ±ÄŸÄ± SatÄ±r/SÃ¼tun iÃ§in de yapabilirsin)
+			for (int regionId = 0; regionId < size; regionId++)
+			{
+				int emptyCount = 0;
+				int queenCount = 0;
+				Vector2Int lastEmptyPos = new Vector2Int(-1, -1);
+
+				for (int y = 0; y < size; y++)
+				{
+					for (int x = 0; x < size; x++)
+					{
+						Cell cell = board.GetCell(x, y);
+						if (cell.RegionId == regionId)
+						{
+							if (cell.State == CellState.Queen) queenCount++;
+							else if (cell.State == CellState.Empty)
+							{
+								emptyCount++;
+								lastEmptyPos = new Vector2Int(x, y);
+							}
+						}
+					}
+				}
+
+				if (queenCount == 0 && emptyCount == 1)
+				{
+					return new LogicalHint { Found = true, Position = lastEmptyPos, SuggestedState = CellState.Queen };
+				}
+			}
+
+			// EÄŸer bot temel mantÄ±kla bir ÅŸey bulamazsa (Ã§ok karmaÅŸÄ±k bir durumsa)
+			// Found = false dÃ¶neriz.
+			return new LogicalHint { Found = false };
+		}
+
+		// KraliÃ§enin etrafÄ±ndaki (satÄ±r, sÃ¼tun, bÃ¶lge, Ã§apraz) ilk boÅŸ hÃ¼creyi bulur
+		private static LogicalHint FindEmptyCellToCross(GameBoard board, int qx, int qy)
+		{
+			int size = board.Size;
+			int qRegion = board.GetCell(qx, qy).RegionId;
+
+			for (int y = 0; y < size; y++)
+			{
+				for (int x = 0; x < size; x++)
+				{
+					if (x == qx && y == qy) continue;
+
+					Cell target = board.GetCell(x, y);
+					if (target.State == CellState.Empty)
+					{
+						// AynÄ± satÄ±r, aynÄ± sÃ¼tun, aynÄ± bÃ¶lge veya Ã§apraz komÅŸuluk kontrolÃ¼
+						if (x == qx || y == qy || target.RegionId == qRegion ||
+						   (Mathf.Abs(x - qx) <= 1 && Mathf.Abs(y - qy) <= 1))
+						{
+							return new LogicalHint { Found = true, Position = new Vector2Int(x, y), SuggestedState = CellState.Cross };
+						}
+					}
+				}
+			}
+			return new LogicalHint { Found = false };
 		}
 	}
 }

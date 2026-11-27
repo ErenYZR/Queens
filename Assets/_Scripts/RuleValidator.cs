@@ -1,15 +1,36 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace Queens.Model
 {
 	public static class RuleValidator
 	{
+		// Her hamlede Heap Allocation (0 byte GC) yapmamak iÃ§in Ã¶nceden ayrÄ±lmÄ±ÅŸ tampon diziler
+		private static int[] _rowQueens = new int[16];
+		private static int[] _colQueens = new int[16];
+		private static int[] _regionQueens = new int[16];
+
+		private static readonly int[] _diagDx = { -1, 1, -1, 1 };
+		private static readonly int[] _diagDy = { -1, -1, 1, 1 };
+
+		private static void PrepareBuffers(int size)
+		{
+			if (_rowQueens.Length < size)
+			{
+				_rowQueens = new int[size];
+				_colQueens = new int[size];
+				_regionQueens = new int[size];
+			}
+			else
+			{
+				System.Array.Clear(_rowQueens, 0, size);
+				System.Array.Clear(_colQueens, 0, size);
+				System.Array.Clear(_regionQueens, 0, size);
+			}
+		}
+
 		public static bool IsBoardValid(GameBoard board)
 		{
-			int[] rowQueens = new int[board.Size];
-			int[] colQueens = new int[board.Size];
-			Dictionary<int, int> regionQueens = new Dictionary<int, int>();
+			PrepareBuffers(board.Size);
 
 			for (int x = 0; x < board.Size; x++)
 			{
@@ -18,32 +39,40 @@ namespace Queens.Model
 					Cell cell = board.GetCell(x, y);
 					if (cell.State != CellState.Queen) continue;
 
-					// 1. Satýr / Sütun Kontrolü
-					if (++rowQueens[y] > 1)
+					// 1. SatÄ±r / SÃ¼tun KontrolÃ¼
+					if (++_rowQueens[y] > 1)
 					{
-						Debug.LogWarning($"HATA: {y}. Satýrda birden fazla kraliçe var!");
+#if UNITY_EDITOR
+						Debug.LogWarning($"HATA: {y}. SatÄ±rda birden fazla kraliÃ§e var!");
+#endif
 						return false;
 					}
-					if (++colQueens[x] > 1)
+					if (++_colQueens[x] > 1)
 					{
-						Debug.LogWarning($"HATA: {x}. Sütunda birden fazla kraliçe var!");
-						return false;
-					}
-
-					// 2. Bölge Kontrolü
-					if (!regionQueens.ContainsKey(cell.RegionId))
-						regionQueens[cell.RegionId] = 0;
-
-					if (++regionQueens[cell.RegionId] > 1)
-					{
-						Debug.LogWarning($"HATA: {cell.RegionId} numaralý bölgede birden fazla kraliçe var!");
+#if UNITY_EDITOR
+						Debug.LogWarning($"HATA: {x}. SÃ¼tunda birden fazla kraliÃ§e var!");
+#endif
 						return false;
 					}
 
-					// 3. Çapraz Temas Kontrolü
+					// 2. BÃ¶lge KontrolÃ¼
+					if (cell.RegionId < 0 || cell.RegionId >= board.Size)
+						return false;
+
+					if (++_regionQueens[cell.RegionId] > 1)
+					{
+#if UNITY_EDITOR
+						Debug.LogWarning($"HATA: {cell.RegionId} numaralÄ± bÃ¶lgede birden fazla kraliÃ§e var!");
+#endif
+						return false;
+					}
+
+					// 3. Ã‡apraz Temas KontrolÃ¼
 					if (HasDiagonalContact(board, x, y))
 					{
-						Debug.LogWarning($"HATA: ({x}, {y}) konumundaki kraliçenin çaprazýnda baþka kraliçe var!");
+#if UNITY_EDITOR
+						Debug.LogWarning($"HATA: ({x}, {y}) konumundaki kraliÃ§enin Ã§aprazÄ±nda baÅŸka kraliÃ§e var!");
+#endif
 						return false;
 					}
 				}
@@ -75,12 +104,9 @@ namespace Queens.Model
 
 		private static bool HasDiagonalContact(GameBoard board, int x, int y)
 		{
-			int[] dx = { -1, 1, -1, 1 };
-			int[] dy = { -1, -1, 1, 1 };
-
 			for (int i = 0; i < 4; i++)
 			{
-				Cell neighbor = board.GetCell(x + dx[i], y + dy[i]);
+				Cell neighbor = board.GetCell(x + _diagDx[i], y + _diagDy[i]);
 				if (neighbor != null && neighbor.State == CellState.Queen)
 				{
 					return true;
