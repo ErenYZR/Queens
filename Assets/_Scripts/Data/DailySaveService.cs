@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace Queens.Data
+{
+	[Serializable]
+	public class DailyPuzzleResult
+	{
+		public string dateKey;     // "yyyy-MM-dd"
+		public string modeKey;     // "queens_6", "queens_7", "wordle_tr", "wordle_en", "middle_tr", "middle_en"
+		public bool completed;
+		public bool won;
+		public bool usedHint;
+		public string targetWord;
+		public string scoreSummary;
+		public List<string> detailLines = new List<string>();
+	}
+
+	[Serializable]
+	public class DailySaveData
+	{
+		public List<DailyPuzzleResult> results = new List<DailyPuzzleResult>();
+	}
+
+	/// <summary>
+	/// Günlük bulmacaların deterministik tarih seed'lerini ve tamamlanma sonuçlarını diske kaydeder.
+	/// İleride takvim görünümü için geçmiş gün kayıtlarını da saklar.
+	/// </summary>
+	public static class DailySaveService
+	{
+		private static readonly string SavePath = Path.Combine(Application.persistentDataPath, "daily_puzzles.json");
+		private static DailySaveData _data;
+
+		public static DailySaveData Data
+		{
+			get
+			{
+				if (_data == null) Load();
+				return _data;
+			}
+		}
+
+		public static string GetTodayKey()
+		{
+			return DateTime.Now.ToString("yyyy-MM-dd");
+		}
+
+		/// <summary>
+		/// .NET string.GetHashCode() süreçler arası rastgele olduğu için kararlı FNV-1a 32-bit hash üretir.
+		/// </summary>
+		public static int GetDeterministicSeed(string dateKey, string modeKey)
+		{
+			string combined = $"{dateKey}_{modeKey}";
+			unchecked
+			{
+				uint hash = 2166136261u;
+				for (int i = 0; i < combined.Length; i++)
+				{
+					hash ^= combined[i];
+					hash *= 16777619u;
+				}
+				return (int)(hash & 0x7FFFFFFFu);
+			}
+		}
+
+		public static void Load()
+		{
+			try
+			{
+				if (File.Exists(SavePath))
+				{
+					string json = File.ReadAllText(SavePath);
+					_data = JsonUtility.FromJson<DailySaveData>(json);
+				}
+			}
+			catch (Exception ex)
+			{
+				Debug.LogWarning($"[DailySaveService] Okuma hatası: {ex.Message}");
+			}
+
+			if (_data == null) _data = new DailySaveData();
+			if (_data.results == null) _data.results = new List<DailyPuzzleResult>();
+		}
+
+		public static void Save()
+		{
+			try
+			{
+				string json = JsonUtility.ToJson(Data, true);
+				File.WriteAllText(SavePath, json);
+			}
+			catch (Exception ex)
+			{
+				Debug.LogWarning($"[DailySaveService] Yazma hatası: {ex.Message}");
+			}
+		}
+
+		public static DailyPuzzleResult GetResult(string dateKey, string modeKey)
+		{
+			var list = Data.results;
+			for (int i = 0; i < list.Count; i++)
+			{
+				if (list[i].dateKey == dateKey && list[i].modeKey == modeKey)
+					return list[i];
+			}
+			return null;
+		}
+
+		public static void SaveResult(string dateKey, string modeKey, bool won, string targetWord, string scoreSummary, List<string> details = null, bool usedHint = false)
+		{
+			DailyPuzzleResult existing = GetResult(dateKey, modeKey);
+			if (existing == null)
+			{
+				existing = new DailyPuzzleResult { dateKey = dateKey, modeKey = modeKey };
+				Data.results.Add(existing);
+			}
+
+			existing.completed = true;
+			existing.won = won;
+			existing.usedHint = usedHint;
+			existing.targetWord = targetWord ?? string.Empty;
+			existing.scoreSummary = scoreSummary ?? string.Empty;
+			existing.detailLines = details != null ? new List<string>(details) : new List<string>();
+			Save();
+		}
+
+		public static string BuildShareText(string dateKey, string modeTitle, bool won, string scoreSummary, bool usedHint, bool isTurkish)
+		{
+			string displayDate = dateKey;
+			if (DateTime.TryParseExact(dateKey, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out DateTime dt))
+				displayDate = dt.ToString("dd.MM.yyyy");
+			else if (string.IsNullOrEmpty(displayDate))
+				displayDate = DateTime.Now.ToString("dd.MM.yyyy");
+
+			string status = won
+				? (isTurkish ? "Çözüldü!" : "Solved!")
+				: (isTurkish ? "Tamamlanamadı" : "Not Solved");
+			string hintText = usedHint
+				? (isTurkish ? "İpucu kullanıldı" : "Hint used")
+				: (isTurkish ? "İpucusuz" : "No hints");
+			string summaryPart = !string.IsNullOrEmpty(scoreSummary) ? $" | {scoreSummary}" : string.Empty;
+
+			return $"Puzzle Hub — {displayDate}\n{modeTitle}\n{status}{summaryPart} | {hintText}";
+		}
+	}
+}

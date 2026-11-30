@@ -11,6 +11,9 @@ namespace Queens.Wordle.Model
 	/// </summary>
 	public class WordleWordBank
 	{
+		private static readonly Dictionary<WordleLanguage, HashSet<string>> CommonFreqCache =
+			new Dictionary<WordleLanguage, HashSet<string>>();
+
 		private readonly List<string> _targetWords = new List<string>();
 		private readonly HashSet<string> _validGuesses = new HashSet<string>();
 		private readonly WordleLanguage _language;
@@ -18,6 +21,28 @@ namespace Queens.Wordle.Model
 
 		public int TargetCount => _targetWords.Count;
 		public int AllowedCount => _validGuesses.Count;
+
+		private static HashSet<string> GetCommonFrequencySet(WordleLanguage language)
+		{
+			if (CommonFreqCache.TryGetValue(language, out var cached))
+				return cached;
+
+			var set = new HashSet<string>();
+			TextAsset freqAsset = Resources.Load<TextAsset>(language == WordleLanguage.TR ? "WordLists/middle_tr" : "WordLists/middle_en");
+			if (freqAsset != null && !string.IsNullOrEmpty(freqAsset.text))
+			{
+				string[] lines = freqAsset.text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+				int limit = Mathf.Min(lines.Length, 15000);
+				for (int i = 0; i < limit; i++)
+				{
+					string w = WordleCulture.ToUpper(lines[i], language);
+					if (w.Length >= 5 && w.Length <= 7)
+						set.Add(w);
+				}
+			}
+			CommonFreqCache[language] = set;
+			return set;
+		}
 
 		public WordleWordBank(
 			TextAsset targetWordAsset,
@@ -29,6 +54,23 @@ namespace Queens.Wordle.Model
 
 			// 1. Cevap havuzunu yükle (hem soru olabilir hem geçerli tahmindir)
 			LoadWordsInto(targetWordAsset, wordLength, addToTargets: true);
+
+			// Çok nadir/eski kelimeleri (ör. NESİÇ) hedef kelime havuzundan ele
+			var commonSet = GetCommonFrequencySet(language);
+			if (commonSet.Count > 0)
+			{
+				List<string> filtered = new List<string>();
+				for (int i = 0; i < _targetWords.Count; i++)
+				{
+					if (commonSet.Contains(_targetWords[i]))
+						filtered.Add(_targetWords[i]);
+				}
+				if (filtered.Count >= 50)
+				{
+					_targetWords.Clear();
+					_targetWords.AddRange(filtered);
+				}
+			}
 
 			// 2. Ekstra izin verilen tahmin sözlüğü varsa sadece _validGuesses kümesine ekle
 			if (allowedGuessesAsset != null)
@@ -63,6 +105,13 @@ namespace Queens.Wordle.Model
 		{
 			if (_targetWords.Count == 0) return string.Empty;
 			return _targetWords[_rng.Next(0, _targetWords.Count)];
+		}
+
+		public string GetDeterministicWord(int seed)
+		{
+			if (_targetWords.Count == 0) return string.Empty;
+			int idx = Math.Abs(seed) % _targetWords.Count;
+			return _targetWords[idx];
 		}
 	}
 }

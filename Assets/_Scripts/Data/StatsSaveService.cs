@@ -58,11 +58,20 @@ namespace Queens.Data
 		public int[] middleGuessDistribution = new int[10];
 		public List<MiddleWordModeStats> middleModes = new List<MiddleWordModeStats>();
 
+		// Kelime Merdiveni İstatistikleri
+		public int ladderPlayed = 0;
+		public int ladderWon = 0;
+		public int ladderCurrentStreak = 0;
+		public int ladderBestStreak = 0;
+		public int ladderTotalSteps = 0;
+
 		// Ayarlar
 		public bool autoCrossEnabled = false;
 		public string selectedThemeId = "espresso";
 		public string selectedBackgroundId = "bg_meadow";
 		public string selectedQueensPaletteId = "classic";
+		public int targetFps = 60;
+		public string appLanguage = "tr";
 	}
 
 	/// <summary>
@@ -114,6 +123,12 @@ namespace Queens.Data
 
 			if (_data.middleModes == null)
 				_data.middleModes = new List<MiddleWordModeStats>();
+
+			if (_data.targetFps != 30 && _data.targetFps != 60 && _data.targetFps != 120)
+				_data.targetFps = 60;
+
+			if (_data.appLanguage != "tr" && _data.appLanguage != "en")
+				_data.appLanguage = "tr";
 		}
 
 		public static void Save()
@@ -269,6 +284,33 @@ namespace Queens.Data
 			mode.played++;
 			mode.currentStreak = 0;
 
+			Save();
+		}
+
+		public static void RecordWordLadderWin(int steps, string targetWord, string langTag)
+		{
+			Data.ladderPlayed++;
+			Data.ladderWon++;
+			Data.ladderCurrentStreak++;
+			if (Data.ladderCurrentStreak > Data.ladderBestStreak)
+				Data.ladderBestStreak = Data.ladderCurrentStreak;
+			Data.ladderTotalSteps += Mathf.Max(1, steps);
+
+			if (!string.IsNullOrEmpty(targetWord))
+			{
+				string entry = $"{targetWord} (Merdiven {langTag}, {steps} adım)";
+				Data.solvedWords.Insert(0, entry);
+				if (Data.solvedWords.Count > 30)
+					Data.solvedWords.RemoveAt(Data.solvedWords.Count - 1);
+			}
+
+			Save();
+		}
+
+		public static void RecordWordLadderLoss()
+		{
+			Data.ladderPlayed++;
+			Data.ladderCurrentStreak = 0;
 			Save();
 		}
 

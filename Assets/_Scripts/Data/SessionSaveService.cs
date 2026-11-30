@@ -10,6 +10,7 @@ namespace Queens.Data
 	public class ActiveQueensSession
 	{
 		public bool hasActiveGame;
+		public string dateKey;
 		public int boardSize;
 		public int[] regionGrid;
 		public List<Vector2Int> solutionQueens = new List<Vector2Int>();
@@ -29,12 +30,41 @@ namespace Queens.Data
 	}
 
 	[Serializable]
+	public class ActiveMiddleWordSession
+	{
+		public bool hasActiveGame;
+		public WordleLanguage language;
+		public string targetWord;
+		public int initialDistance;
+		public int lowerBoundIndex;
+		public int upperBoundIndex;
+		public int guessCount;
+		public List<string> beforeWords = new List<string>();
+		public List<string> afterWords = new List<string>();
+		public float elapsedSeconds;
+	}
+
+	[Serializable]
+	public class CachedQueensLevel
+	{
+		public int boardSize;
+		public int[] regionGrid;
+		public List<Vector2Int> solutionQueens = new List<Vector2Int>();
+	}
+
+	[Serializable]
 	public class ActiveSessionsData
 	{
 		public ActiveQueensSession queens6 = new ActiveQueensSession();
 		public ActiveQueensSession queens7 = new ActiveQueensSession();
+		public ActiveQueensSession dailyQueens6 = new ActiveQueensSession();
+		public ActiveQueensSession dailyQueens7 = new ActiveQueensSession();
+		public List<CachedQueensLevel> cachedLevels6 = new List<CachedQueensLevel>();
+		public List<CachedQueensLevel> cachedLevels7 = new List<CachedQueensLevel>();
 		public ActiveWordleSession wordleTR = new ActiveWordleSession();
 		public ActiveWordleSession wordleEN = new ActiveWordleSession();
+		public ActiveMiddleWordSession middleTR = new ActiveMiddleWordSession();
+		public ActiveMiddleWordSession middleEN = new ActiveMiddleWordSession();
 	}
 
 	/// <summary>
@@ -73,8 +103,14 @@ namespace Queens.Data
 			if (_data == null) _data = new ActiveSessionsData();
 			if (_data.queens6 == null) _data.queens6 = new ActiveQueensSession();
 			if (_data.queens7 == null) _data.queens7 = new ActiveQueensSession();
+			if (_data.dailyQueens6 == null) _data.dailyQueens6 = new ActiveQueensSession();
+			if (_data.dailyQueens7 == null) _data.dailyQueens7 = new ActiveQueensSession();
+			if (_data.cachedLevels6 == null) _data.cachedLevels6 = new List<CachedQueensLevel>();
+			if (_data.cachedLevels7 == null) _data.cachedLevels7 = new List<CachedQueensLevel>();
 			if (_data.wordleTR == null) _data.wordleTR = new ActiveWordleSession();
 			if (_data.wordleEN == null) _data.wordleEN = new ActiveWordleSession();
+			if (_data.middleTR == null) _data.middleTR = new ActiveMiddleWordSession();
+			if (_data.middleEN == null) _data.middleEN = new ActiveMiddleWordSession();
 		}
 
 		public static void Save()
@@ -90,15 +126,23 @@ namespace Queens.Data
 			}
 		}
 
-		public static ActiveQueensSession GetQueensSession(int boardSize)
+		public static ActiveQueensSession GetQueensSession(int boardSize, bool isDaily = false)
 		{
+			if (isDaily)
+				return boardSize == 6 ? Data.dailyQueens6 : Data.dailyQueens7;
 			return boardSize == 6 ? Data.queens6 : Data.queens7;
 		}
 
-		public static void ClearQueensSession(int boardSize)
+		public static List<CachedQueensLevel> GetCachedQueensList(int boardSize)
 		{
-			var s = GetQueensSession(boardSize);
+			return boardSize == 6 ? Data.cachedLevels6 : Data.cachedLevels7;
+		}
+
+		public static void ClearQueensSession(int boardSize, bool isDaily = false)
+		{
+			var s = GetQueensSession(boardSize, isDaily);
 			s.hasActiveGame = false;
+			s.dateKey = string.Empty;
 			s.regionGrid = null;
 			s.cellStates = null;
 			s.solutionQueens?.Clear();
@@ -117,6 +161,23 @@ namespace Queens.Data
 			s.hasActiveGame = false;
 			s.targetWord = string.Empty;
 			s.submittedGuesses?.Clear();
+			s.elapsedSeconds = 0f;
+			Save();
+		}
+
+		public static ActiveMiddleWordSession GetMiddleWordSession(WordleLanguage language)
+		{
+			return language == WordleLanguage.TR ? Data.middleTR : Data.middleEN;
+		}
+
+		public static void ClearMiddleWordSession(WordleLanguage language)
+		{
+			var s = GetMiddleWordSession(language);
+			s.hasActiveGame = false;
+			s.targetWord = string.Empty;
+			s.beforeWords?.Clear();
+			s.afterWords?.Clear();
+			s.guessCount = 0;
 			s.elapsedSeconds = 0f;
 			Save();
 		}

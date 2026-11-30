@@ -17,6 +17,8 @@ namespace Queens.Wordle.Controller
 	public class WordleController : MonoBehaviour
 	{
 		public event Action OnBackToMenuRequested;
+		public event Action OnBackToDailyMenuRequested;
+		public event Action OnSettingsRequested;
 
 		private const int MaxRows = 6;
 
@@ -37,6 +39,21 @@ namespace Queens.Wordle.Controller
 		private CanvasGroup _statusGroup;
 		private Button _statusButton;
 		private GameObject _newGameButtonObj;
+		private GameObject _dailyShareButtonObj;
+		private TextMeshProUGUI _dailyShareButtonText;
+		private string _lastShareText;
+		private GameObject _submitButtonObj;
+		private Button _submitButton;
+		private Image _submitInnerImage;
+		private TextMeshProUGUI _submitButtonText;
+		private GameObject _clearButtonObj;
+		private TextMeshProUGUI _clearButtonText;
+		private GameObject _lengthButtonObj;
+		private GameObject _langButtonObj;
+
+		private bool _isDailyMode;
+		private string _dailyDateKey;
+		private string _dailyModeKey;
 
 		private GameObject _dictModalObj;
 		private TextMeshProUGUI _dictWordTitle;
@@ -137,8 +154,12 @@ namespace Queens.Wordle.Controller
 
 		public void OpenWordle(WordleLanguage language, int wordLength = 5)
 		{
+			_isDailyMode = false;
 			gameObject.SetActive(true);
 			EnsureBuilt();
+
+			if (_lengthButtonObj != null) _lengthButtonObj.SetActive(true);
+			if (_langButtonObj != null) _langButtonObj.SetActive(true);
 
 			ActiveWordleSession saved = SessionSaveService.GetWordleSession(language);
 			if (saved.hasActiveGame && !string.IsNullOrEmpty(saved.targetWord))
@@ -151,6 +172,22 @@ namespace Queens.Wordle.Controller
 			}
 		}
 
+		public void OpenDailyWordle(WordleLanguage language, string dateKey, int seed)
+		{
+			_isDailyMode = true;
+			_dailyDateKey = dateKey;
+			_dailyModeKey = language == WordleLanguage.TR ? "wordle_tr" : "wordle_en";
+
+			gameObject.SetActive(true);
+			EnsureBuilt();
+
+			if (_lengthButtonObj != null) _lengthButtonObj.SetActive(false);
+			if (_langButtonObj != null) _langButtonObj.SetActive(false);
+
+			string dailyWord = _wordBanks[(language, 5)].GetDeterministicWord(seed);
+			StartNewGame(language, 5, dailyWord);
+		}
+
 		public void CloseWordle()
 		{
 			SaveActiveSession();
@@ -159,7 +196,7 @@ namespace Queens.Wordle.Controller
 
 		private void SaveActiveSession()
 		{
-			if (!_isBuilt || _isGameOver || _gameStartTime <= 0f || string.IsNullOrEmpty(_targetWord))
+			if (_isDailyMode || !_isBuilt || _isGameOver || _gameStartTime <= 0f || string.IsNullOrEmpty(_targetWord))
 				return;
 
 			float delta = Mathf.Max(0f, Time.realtimeSinceStartup - _gameStartTime);
@@ -205,6 +242,8 @@ namespace Queens.Wordle.Controller
 				_lengthButtonText.text = $"{_wordLength}H";
 			if (_newGameButtonObj != null)
 				_newGameButtonObj.SetActive(false);
+			if (_dailyShareButtonObj != null)
+				_dailyShareButtonObj.SetActive(false);
 
 			CloseDictionaryModal();
 			_statusSequence?.Kill();
@@ -216,6 +255,7 @@ namespace Queens.Wordle.Controller
 					_tiles[r, c].ResetTile();
 
 			_keyboardView.BuildKeyboard(_currentLanguage, _sharedFont, OnLetterPressed, OnBackspacePressed, OnSubmitPressed);
+			RefreshSubmitButtonState();
 
 			if (saved.submittedGuesses != null)
 			{
@@ -278,31 +318,36 @@ namespace Queens.Wordle.Controller
 			bleedImg.color = topColor;
 			bleedImg.raycastTarget = false;
 
-			CreateHeaderButton(topBar.transform, "BackBtn", "X", new Vector2(0f, 0.5f), new Vector2(80f, 0f), new Vector2(110f, 110f), () =>
+			CreateHeaderButton(topBar.transform, "BackBtn", "X", new Vector2(0f, 0.5f), new Vector2(80f, 0f), new Vector2(105f, 105f), () =>
 			{
 				CloseWordle();
-				OnBackToMenuRequested?.Invoke();
+				if (_isDailyMode) OnBackToDailyMenuRequested?.Invoke();
+				else OnBackToMenuRequested?.Invoke();
 			});
+
+			CreateHeaderButton(topBar.transform, "GiveUpBtn", "Pes", new Vector2(0f, 0.5f), new Vector2(198f, 0f), new Vector2(105f, 100f), GiveUpWordle);
 
 			GameObject titleObj = new GameObject("Title", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
 			titleObj.transform.SetParent(topBar.transform, false);
 			RectTransform titleRect = titleObj.GetComponent<RectTransform>();
 			titleRect.anchorMin = new Vector2(0.5f, 0.5f);
 			titleRect.anchorMax = new Vector2(0.5f, 0.5f);
-			titleRect.anchoredPosition = new Vector2(-40f, 0f);
-			titleRect.sizeDelta = new Vector2(400f, 100f);
+			titleRect.anchoredPosition = new Vector2(-10f, 0f);
+			titleRect.sizeDelta = new Vector2(320f, 100f);
 			_titleText = titleObj.GetComponent<TextMeshProUGUI>();
 			if (_sharedFont != null) _titleText.font = _sharedFont;
-			_titleText.fontSize = 38f;
+			_titleText.fontSize = 32f;
 			_titleText.fontStyle = FontStyles.Bold;
 			_titleText.alignment = TextAlignmentOptions.Center;
 			_titleText.color = new Color(0.96f, 0.97f, 0.99f, 1f);
 
-			var lenBtn = CreateHeaderButton(topBar.transform, "LengthBtn", "5H", new Vector2(1f, 0.5f), new Vector2(-210f, 0f), new Vector2(110f, 100f), CycleWordLength);
-			_lengthButtonText = lenBtn.GetComponentInChildren<TextMeshProUGUI>();
+			_lengthButtonObj = CreateHeaderButton(topBar.transform, "LengthBtn", "5H", new Vector2(1f, 0.5f), new Vector2(-315f, 0f), new Vector2(96f, 96f), CycleWordLength);
+			_lengthButtonText = _lengthButtonObj.GetComponentInChildren<TextMeshProUGUI>();
 
-			var langBtn = CreateHeaderButton(topBar.transform, "LangBtn", "TR", new Vector2(1f, 0.5f), new Vector2(-80f, 0f), new Vector2(110f, 100f), ToggleLanguage);
-			_langButtonText = langBtn.GetComponentInChildren<TextMeshProUGUI>();
+			_langButtonObj = CreateHeaderButton(topBar.transform, "LangBtn", "TR", new Vector2(1f, 0.5f), new Vector2(-200f, 0f), new Vector2(96f, 96f), ToggleLanguage);
+			_langButtonText = _langButtonObj.GetComponentInChildren<TextMeshProUGUI>();
+
+			CreateHeaderButton(topBar.transform, "InGameSettingsBtn", "Ayar", new Vector2(1f, 0.5f), new Vector2(-80f, 0f), new Vector2(108f, 96f), () => OnSettingsRequested?.Invoke());
 
 			// 2. Durum / Bildirim Yazısı (Oyun bitince kalıcı olur ve tıklanabilir)
 			GameObject statusObj = new GameObject("StatusToast", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(CanvasGroup), typeof(Button));
@@ -338,9 +383,9 @@ namespace Queens.Wordle.Controller
 			GameObject gridContainer = new GameObject("WordleGrid", typeof(RectTransform), typeof(VerticalLayoutGroup));
 			gridContainer.transform.SetParent(transform, false);
 			_gridContainerRect = gridContainer.GetComponent<RectTransform>();
-			_gridContainerRect.anchorMin = new Vector2(0.5f, 0.58f);
-			_gridContainerRect.anchorMax = new Vector2(0.5f, 0.58f);
-			_gridContainerRect.sizeDelta = new Vector2(720f, 740f);
+			_gridContainerRect.anchorMin = new Vector2(0.5f, 0.655f);
+			_gridContainerRect.anchorMax = new Vector2(0.5f, 0.655f);
+			_gridContainerRect.sizeDelta = new Vector2(720f, 660f);
 
 			VerticalLayoutGroup vGrid = gridContainer.GetComponent<VerticalLayoutGroup>();
 			vGrid.spacing = 12f;
@@ -350,9 +395,29 @@ namespace Queens.Wordle.Controller
 			vGrid.childForceExpandWidth = true;
 			vGrid.childForceExpandHeight = true;
 
-			// 4. Oyun Sonu "Yeni Kelime" Butonu
-			_newGameButtonObj = CreateHeaderButton(transform, "NewWordButton", "Yeni Kelime / New Word", new Vector2(0.5f, 0.28f), Vector2.zero, new Vector2(460f, 92f), () => StartNewGame(_currentLanguage, _wordLength));
+			// 4. Tahminlerin Altındaki "Sıfırla" ve "Onayla" Butonları ile Oyun Sonu "Yeni Kelime" Butonu
+			_clearButtonObj = CreateHeaderButton(transform, "ClearWordButton", "SIFIRLA", new Vector2(0.5f, 0f), new Vector2(-175f, 505f), new Vector2(210f, 90f), OnClearRowPressed);
+			_clearButtonText = _clearButtonObj.GetComponentInChildren<TextMeshProUGUI>();
+
+			_submitButtonObj = CreateHeaderButton(transform, "SubmitWordButton", "ONAYLA", new Vector2(0.5f, 0f), new Vector2(105f, 505f), new Vector2(310f, 90f), OnSubmitPressed);
+			_submitButton = _submitButtonObj.GetComponent<Button>();
+			_submitInnerImage = _submitButtonObj.transform.Find("Inner")?.GetComponent<Image>();
+			_submitButtonText = _submitButtonObj.GetComponentInChildren<TextMeshProUGUI>();
+
+			_newGameButtonObj = CreateHeaderButton(transform, "NewWordButton", "Yeni Kelime / New Word", new Vector2(0.5f, 0f), new Vector2(0f, 505f), new Vector2(460f, 94f), () => StartNewGame(_currentLanguage, _wordLength));
 			_newGameButtonObj.SetActive(false);
+
+			_dailyShareButtonObj = CreateHeaderButton(transform, "DailyShareWordleBtn", "Paylaş / Share", new Vector2(0.5f, 0f), new Vector2(0f, 505f), new Vector2(420f, 94f), () =>
+			{
+				if (!string.IsNullOrEmpty(_lastShareText))
+				{
+					GUIUtility.systemCopyBuffer = _lastShareText;
+					if (_dailyShareButtonText != null)
+						_dailyShareButtonText.text = ThemeManager.IsTurkish ? "Kopyalandı!" : "Copied!";
+				}
+			});
+			_dailyShareButtonText = _dailyShareButtonObj.GetComponentInChildren<TextMeshProUGUI>();
+			_dailyShareButtonObj.SetActive(false);
 
 			// 5. Sanal Klavye Paneli
 			GameObject kbObj = new GameObject("WordleKeyboard", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(WordleKeyboardView));
@@ -361,8 +426,8 @@ namespace Queens.Wordle.Controller
 			kbRect.anchorMin = new Vector2(0f, 0f);
 			kbRect.anchorMax = new Vector2(1f, 0f);
 			kbRect.pivot = new Vector2(0.5f, 0f);
-			kbRect.anchoredPosition = new Vector2(0f, 20f);
-			kbRect.sizeDelta = new Vector2(-32f, 310f);
+			kbRect.anchoredPosition = new Vector2(0f, 18f);
+			kbRect.sizeDelta = new Vector2(-24f, 410f);
 			Image kbBg = kbObj.GetComponent<Image>();
 			kbBg.color = Color.clear;
 			kbBg.raycastTarget = false;
@@ -544,13 +609,37 @@ namespace Queens.Wordle.Controller
 			StartNewGame(nextLang, _wordLength);
 		}
 
+		private void GiveUpWordle()
+		{
+			if (!_isBuilt || _isGameOver) return;
+
+			_isGameOver = true;
+			StatsSaveService.AddPlayTime(Mathf.Max(0f, Time.realtimeSinceStartup - _gameStartTime));
+			_gameStartTime = 0f;
+			StatsSaveService.RecordWordleLoss(_currentLanguage.ToString(), _wordLength);
+
+			if (_isDailyMode)
+			{
+				DailySaveService.SaveResult(_dailyDateKey, _dailyModeKey, false, _targetWord, $"Pes Edildi — {_targetWord}", _submittedGuesses);
+			}
+			else
+			{
+				SessionSaveService.ClearWordleSession(_currentLanguage);
+			}
+
+			ShowPersistentResult(_targetWord, won: false);
+			RefreshSubmitButtonState();
+			if (_newGameButtonObj != null) _newGameButtonObj.SetActive(!_isDailyMode);
+		}
+
 		private void CycleWordLength()
 		{
+			if (_isDailyMode) return;
 			int nextLen = _wordLength == 5 ? 6 : (_wordLength == 6 ? 7 : 5);
 			StartNewGame(_currentLanguage, nextLen);
 		}
 
-		public void StartNewGame(WordleLanguage language, int wordLength)
+		public void StartNewGame(WordleLanguage language, int wordLength, string forcedTargetWord = null)
 		{
 			_currentLanguage = language;
 			bool needsGridRebuild = (_tiles == null || _wordLength != wordLength);
@@ -560,17 +649,20 @@ namespace Queens.Wordle.Controller
 				RebuildGrid(_wordLength);
 
 			_currentGuess = new char[_wordLength];
-			_targetWord = ActiveBank.GetRandomTargetWord();
+			_targetWord = string.IsNullOrEmpty(forcedTargetWord) ? ActiveBank.GetRandomTargetWord() : forcedTargetWord;
 			_submittedGuesses.Clear();
 			_currentRow = 0;
 			_currentCol = 0;
 			_isGameOver = false;
 			_accumulatedElapsed = 0f;
 			_gameStartTime = Time.realtimeSinceStartup;
-			SessionSaveService.ClearWordleSession(_currentLanguage);
+			if (!_isDailyMode)
+				SessionSaveService.ClearWordleSession(_currentLanguage);
 
 			if (_titleText != null)
-				_titleText.text = $"WORDLE {_wordLength}H ({_currentLanguage})";
+				_titleText.text = _isDailyMode
+					? $"GÜNLÜK WORDLE ({_currentLanguage})"
+					: $"WORDLE {_wordLength}H ({_currentLanguage})";
 
 			if (_langButtonText != null)
 				_langButtonText.text = _currentLanguage.ToString();
@@ -580,6 +672,8 @@ namespace Queens.Wordle.Controller
 
 			if (_newGameButtonObj != null)
 				_newGameButtonObj.SetActive(false);
+			if (_dailyShareButtonObj != null)
+				_dailyShareButtonObj.SetActive(false);
 
 			CloseDictionaryModal();
 			_statusSequence?.Kill();
@@ -595,6 +689,53 @@ namespace Queens.Wordle.Controller
 			}
 
 			_keyboardView.BuildKeyboard(_currentLanguage, _sharedFont, OnLetterPressed, OnBackspacePressed, OnSubmitPressed);
+			RefreshSubmitButtonState();
+			RefreshSubmitButtonState();
+		}
+
+		public void RefreshLocalizedUI()
+		{
+			RefreshSubmitButtonState();
+		}
+
+		private void RefreshSubmitButtonState()
+		{
+			if (_submitButtonObj == null) return;
+			if (_isGameOver)
+			{
+				_submitButtonObj.SetActive(false);
+				if (_clearButtonObj != null) _clearButtonObj.SetActive(false);
+				return;
+			}
+
+			_submitButtonObj.SetActive(true);
+			if (_clearButtonObj != null) _clearButtonObj.SetActive(true);
+			if (_clearButtonText != null)
+				_clearButtonText.text = Queens.UI.ThemeManager.IsTurkish ? "SIFIRLA" : "CLEAR";
+
+			bool ready = _currentCol >= _wordLength;
+			if (_submitButton != null) _submitButton.interactable = ready;
+			if (_submitButtonText != null)
+				_submitButtonText.text = Queens.UI.ThemeManager.IsTurkish ? "ONAYLA" : "SUBMIT";
+			if (_submitInnerImage != null)
+			{
+				_submitInnerImage.color = ready
+					? new Color(0.24f, 0.58f, 0.42f, 1f)
+					: new Color(0.165f, 0.137f, 0.188f, 0.55f);
+			}
+		}
+
+		private void OnClearRowPressed()
+		{
+			if (_isGameOver || _currentCol <= 0) return;
+
+			for (int c = 0; c < _wordLength; c++)
+			{
+				_currentGuess[c] = '\0';
+				_tiles[_currentRow, c].ClearLetter();
+			}
+			_currentCol = 0;
+			RefreshSubmitButtonState();
 		}
 
 		private void OnLetterPressed(char letter)
@@ -604,6 +745,7 @@ namespace Queens.Wordle.Controller
 			_currentGuess[_currentCol] = letter;
 			_tiles[_currentRow, _currentCol].SetLetter(letter);
 			_currentCol++;
+			RefreshSubmitButtonState();
 		}
 
 		private void OnBackspacePressed()
@@ -613,6 +755,7 @@ namespace Queens.Wordle.Controller
 			_currentCol--;
 			_currentGuess[_currentCol] = '\0';
 			_tiles[_currentRow, _currentCol].ClearLetter();
+			RefreshSubmitButtonState();
 		}
 
 		private void OnSubmitPressed()
@@ -651,31 +794,66 @@ namespace Queens.Wordle.Controller
 				_isGameOver = true;
 				StatsSaveService.AddPlayTime(Mathf.Max(0f, Time.realtimeSinceStartup - _gameStartTime));
 				StatsSaveService.RecordWordleWin(_currentRow + 1, _targetWord, _currentLanguage.ToString(), _wordLength);
-				SessionSaveService.ClearWordleSession(_currentLanguage);
+				if (_isDailyMode)
+				{
+					DailySaveService.SaveResult(_dailyDateKey, _dailyModeKey, true, _targetWord, $"{_currentRow + 1}/6 — {_targetWord}", _submittedGuesses);
+				}
+				else
+				{
+					SessionSaveService.ClearWordleSession(_currentLanguage);
+				}
 				_gameStartTime = 0f;
 				ShowPersistentResult(_targetWord, won: true);
-				if (_newGameButtonObj != null) _newGameButtonObj.SetActive(true);
+				RefreshSubmitButtonState();
+				if (_newGameButtonObj != null) _newGameButtonObj.SetActive(!_isDailyMode);
+				ShowDailyShareButton(won: true, scoreSummary: $"{_currentRow + 1}/6");
 				return;
 			}
 
 			_currentRow++;
 			_currentCol = 0;
 			Array.Clear(_currentGuess, 0, _wordLength);
+			RefreshSubmitButtonState();
 
 			if (_currentRow >= MaxRows)
 			{
 				_isGameOver = true;
 				StatsSaveService.AddPlayTime(Mathf.Max(0f, Time.realtimeSinceStartup - _gameStartTime));
 				StatsSaveService.RecordWordleLoss(_currentLanguage.ToString(), _wordLength);
-				SessionSaveService.ClearWordleSession(_currentLanguage);
+				if (_isDailyMode)
+				{
+					DailySaveService.SaveResult(_dailyDateKey, _dailyModeKey, false, _targetWord, $"X/6 — {_targetWord}", _submittedGuesses);
+				}
+				else
+				{
+					SessionSaveService.ClearWordleSession(_currentLanguage);
+				}
 				_gameStartTime = 0f;
 				ShowPersistentResult(_targetWord, won: false);
-				if (_newGameButtonObj != null) _newGameButtonObj.SetActive(true);
+				RefreshSubmitButtonState();
+				if (_newGameButtonObj != null) _newGameButtonObj.SetActive(!_isDailyMode);
+				ShowDailyShareButton(won: false, scoreSummary: "X/6");
 			}
 			else
 			{
 				SaveActiveSession();
 			}
+		}
+
+		private void ShowDailyShareButton(bool won, string scoreSummary)
+		{
+			if (_dailyShareButtonObj == null) return;
+			if (!_isDailyMode) { _dailyShareButtonObj.SetActive(false); return; }
+			bool tr = ThemeManager.IsTurkish;
+			string modeTitle = _currentLanguage == WordleLanguage.TR
+				? (tr ? "Günlük Wordle (TR)" : "Daily Wordle (TR)")
+				: (tr ? "Günlük Wordle (EN)" : "Daily Wordle (EN)");
+			string attemptsStr = won
+				? (tr ? $"{scoreSummary} deneme" : $"{scoreSummary} attempts")
+				: scoreSummary;
+			_lastShareText = DailySaveService.BuildShareText(_dailyDateKey, modeTitle, won, attemptsStr, false, tr);
+			if (_dailyShareButtonText != null) _dailyShareButtonText.text = tr ? "Paylaş" : "Share";
+			_dailyShareButtonObj.SetActive(true);
 		}
 
 		private void ShowPersistentResult(string word, bool won)

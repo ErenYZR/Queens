@@ -32,7 +32,9 @@ namespace Queens.Wordle.Model
 
 			using (UnityWebRequest req = UnityWebRequest.Get(url))
 			{
-				req.timeout = 8;
+				req.timeout = 12;
+				req.SetRequestHeader("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+				req.SetRequestHeader("Accept", "application/json");
 				var op = req.SendWebRequest();
 
 				while (!op.isDone)
@@ -47,9 +49,10 @@ namespace Queens.Wordle.Model
 
 				if (req.result != UnityWebRequest.Result.Success)
 				{
+					Debug.LogWarning($"[WordleDictionaryService] Request failed ({req.responseCode}): {req.error} | {url}");
 					return language == WordleLanguage.TR
-						? "Sözlük bağlantısı kurulamadı. İnternet bağlantını kontrol et."
-						: "Could not reach dictionary service. Check your connection.";
+						? $"Sözlük bağlantısı kurulamadı ({req.responseCode}). İnternet bağlantını kontrol et."
+						: $"Could not reach dictionary service ({req.responseCode}). Check your connection.";
 				}
 
 				string json = req.downloadHandler.text;

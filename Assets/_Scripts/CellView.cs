@@ -39,9 +39,14 @@ namespace Queens.View
 			crossIcon.SetActive(false);
 		}
 
+		private bool _isScopeHighlighted;
+		private bool _isConflictHighlighted;
+
 		public void SetRegionColor(Color color)
 		{
 			_originalColor = color;
+			_isScopeHighlighted = false;
+			_isConflictHighlighted = false;
 			if (bgImage != null) bgImage.color = color;
 		}
 
@@ -125,6 +130,55 @@ namespace Queens.View
 				: new Color(0.25f, 0.78f, 0.90f, 1f);
 
 			bgImage.DOColor(_originalColor, 0.9f).SetDelay(0.5f);
+		}
+
+		public void PulseScopeHighlight()
+		{
+			if (bgImage == null) return;
+			bgImage.DOKill();
+			Color tint = Color.Lerp(_originalColor, Color.white, 0.52f);
+			bgImage.color = tint;
+			bgImage.DOColor(_originalColor, 1.35f).SetDelay(0.65f);
+		}
+
+		public void SetScopeHighlight(bool active)
+		{
+			_isScopeHighlighted = active;
+			RefreshHighlightColor();
+		}
+
+		public void SetConflictHighlight(bool active)
+		{
+			_isConflictHighlighted = active;
+			RefreshHighlightColor();
+		}
+
+		private void RefreshHighlightColor()
+		{
+			if (bgImage == null) return;
+			bgImage.DOKill();
+			if (_isConflictHighlighted)
+				bgImage.color = Color.Lerp(_originalColor, new Color(0.95f, 0.22f, 0.22f, 1f), 0.72f);
+			else if (_isScopeHighlighted)
+				bgImage.color = Color.Lerp(_originalColor, Color.white, 0.45f);
+			else
+				bgImage.color = _originalColor;
+		}
+
+		public void PlayVictoryPop(float delay)
+		{
+			if (bgImage != null)
+			{
+				bgImage.DOKill();
+				bgImage.color = Color.Lerp(_originalColor, new Color(1f, 0.85f, 0.30f, 1f), 0.75f);
+				bgImage.DOColor(_originalColor, 0.65f).SetDelay(delay + 0.15f);
+			}
+			if (queenIcon != null && queenIcon.activeSelf)
+			{
+				queenIcon.transform.DOKill();
+				queenIcon.transform.localScale = Vector3.one;
+				queenIcon.transform.DOPunchScale(Vector3.one * 0.35f, 0.45f, 6, 0.5f).SetDelay(delay);
+			}
 		}
 	}
 }

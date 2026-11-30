@@ -14,6 +14,8 @@ namespace Queens.View
 	{
 		private readonly ObjectPool<CellView> _cellPool;
 		private readonly List<CellView> _activeCells = new List<CellView>(64);
+		private readonly List<Vector2Int> _highlightedScopeCells = new List<Vector2Int>();
+		private readonly List<Vector2Int> _conflictCells = new List<Vector2Int>();
 		private readonly Transform _gridParent;
 		private readonly GridLayoutGroup _gridLayout;
 		private RectTransform _frameRect;
@@ -134,8 +136,89 @@ namespace Queens.View
 			_cellViews?[x, y]?.HighlightHint(suggestedState);
 		}
 
+		public void HighlightScopeCells(List<Vector2Int> cells)
+		{
+			SetScopeHighlight(cells);
+		}
+
+		public void SetScopeHighlight(List<Vector2Int> cells)
+		{
+			ClearScopeHighlight();
+			if (_cellViews == null || cells == null) return;
+			int size = _cellViews.GetLength(0);
+			for (int i = 0; i < cells.Count; i++)
+			{
+				Vector2Int p = cells[i];
+				if (p.x >= 0 && p.x < size && p.y >= 0 && p.y < size)
+				{
+					_highlightedScopeCells.Add(p);
+					_cellViews[p.x, p.y]?.SetScopeHighlight(true);
+				}
+			}
+		}
+
+		public void ClearScopeHighlight()
+		{
+			if (_cellViews != null)
+			{
+				int size = _cellViews.GetLength(0);
+				for (int i = 0; i < _highlightedScopeCells.Count; i++)
+				{
+					Vector2Int p = _highlightedScopeCells[i];
+					if (p.x >= 0 && p.x < size && p.y >= 0 && p.y < size)
+						_cellViews[p.x, p.y]?.SetScopeHighlight(false);
+				}
+			}
+			_highlightedScopeCells.Clear();
+		}
+
+		public void SetConflictCells(List<Vector2Int> cells)
+		{
+			ClearConflictCells();
+			if (_cellViews == null || cells == null) return;
+			int size = _cellViews.GetLength(0);
+			for (int i = 0; i < cells.Count; i++)
+			{
+				Vector2Int p = cells[i];
+				if (p.x >= 0 && p.x < size && p.y >= 0 && p.y < size)
+				{
+					_conflictCells.Add(p);
+					_cellViews[p.x, p.y]?.SetConflictHighlight(true);
+				}
+			}
+		}
+
+		public void ClearConflictCells()
+		{
+			if (_cellViews != null)
+			{
+				int size = _cellViews.GetLength(0);
+				for (int i = 0; i < _conflictCells.Count; i++)
+				{
+					Vector2Int p = _conflictCells[i];
+					if (p.x >= 0 && p.x < size && p.y >= 0 && p.y < size)
+						_cellViews[p.x, p.y]?.SetConflictHighlight(false);
+				}
+			}
+			_conflictCells.Clear();
+		}
+
+		public void PlayVictoryAnimation(List<Vector2Int> queenPositions)
+		{
+			if (_cellViews == null || queenPositions == null) return;
+			int size = _cellViews.GetLength(0);
+			for (int i = 0; i < queenPositions.Count; i++)
+			{
+				Vector2Int p = queenPositions[i];
+				if (p.x >= 0 && p.x < size && p.y >= 0 && p.y < size)
+					_cellViews[p.x, p.y]?.PlayVictoryPop(i * 0.08f);
+			}
+		}
+
 		public void ClearBoard()
 		{
+			_highlightedScopeCells.Clear();
+			_conflictCells.Clear();
 			for (int i = 0; i < _activeCells.Count; i++)
 			{
 				_cellPool.Release(_activeCells[i]);

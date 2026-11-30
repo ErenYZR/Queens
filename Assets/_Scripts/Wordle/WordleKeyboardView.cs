@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using DG.Tweening;
 using Queens.Wordle.Model;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Queens.Wordle.View
@@ -49,7 +51,7 @@ namespace Queens.Wordle.View
 			_onBackspace = onBackspace;
 			_onEnter = onEnter;
 			_keySprite = keySprite != null ? keySprite : Queens.UI.RoundedSpriteProvider.Get(12);
-			_keyMinHeight = includeSpaceKey ? 62f : 82f;
+			_keyMinHeight = includeSpaceKey ? 72f : 96f;
 
 			_keyImages.Clear();
 			_keyStatuses.Clear();
@@ -61,7 +63,7 @@ namespace Queens.Wordle.View
 
 			VerticalLayoutGroup vLayout = GetComponent<VerticalLayoutGroup>();
 			if (vLayout == null) vLayout = gameObject.AddComponent<VerticalLayoutGroup>();
-			vLayout.spacing = 10f;
+			vLayout.spacing = 8f;
 			vLayout.childAlignment = TextAnchor.MiddleCenter;
 			vLayout.childControlWidth = true;
 			vLayout.childControlHeight = true;
@@ -76,7 +78,7 @@ namespace Queens.Wordle.View
 				rowObj.transform.SetParent(transform, false);
 
 				HorizontalLayoutGroup hLayout = rowObj.GetComponent<HorizontalLayoutGroup>();
-				hLayout.spacing = 8f;
+				hLayout.spacing = 6f;
 				hLayout.childAlignment = TextAnchor.MiddleCenter;
 				hLayout.childControlWidth = true;
 				hLayout.childControlHeight = true;
@@ -116,7 +118,9 @@ namespace Queens.Wordle.View
 
 			LayoutElement le = btnObj.GetComponent<LayoutElement>();
 			le.flexibleWidth = isSpace ? 5f : (isAction ? 1.6f : 1f);
-			le.minHeight = isSpace ? 54f : _keyMinHeight;
+			le.minHeight = isSpace ? 64f : _keyMinHeight;
+
+			btnObj.AddComponent<KeyPressFeedback>();
 
 			Image img = btnObj.GetComponent<Image>();
 			if (_keySprite != null)
@@ -140,7 +144,7 @@ namespace Queens.Wordle.View
 			string delLabel = _language == WordleLanguage.TR ? "SİL" : "DEL";
 			string spaceLabel = _language == WordleLanguage.TR ? "BOŞLUK" : "SPACE";
 			tmp.text = token == "DEL" ? delLabel : (token == "ENTER" ? "OK" : (isSpace ? spaceLabel : token));
-			tmp.fontSize = (isAction || isSpace) ? 24f : 32f;
+			tmp.fontSize = (isAction || isSpace) ? 26f : 36f;
 			tmp.fontStyle = FontStyles.Bold;
 			tmp.alignment = TextAlignmentOptions.Center;
 			tmp.color = new Color(0.96f, 0.97f, 0.99f, 1f);
@@ -194,6 +198,102 @@ namespace Queens.Wordle.View
 					img.color = WordleTileView.GetColorForStatus(LetterStatus.None);
 				}
 			}
+		}
+	}
+
+	/// <summary>
+	/// Sanal klavye tuşlarına basıldığında hafif içine çökme animasyonu ve mobilde kısa dokunsal titreşim verir.
+	/// </summary>
+	public class KeyPressFeedback : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
+	{
+		private bool _isPressed;
+
+		public void OnPointerDown(PointerEventData eventData)
+		{
+			_isPressed = true;
+			transform.DOKill();
+			transform.DOScale(0.89f, 0.05f).SetEase(Ease.OutQuad);
+			TriggerMicroHaptic();
+		}
+
+		public void OnPointerUp(PointerEventData eventData)
+		{
+			Release();
+		}
+
+		public void OnPointerExit(PointerEventData eventData)
+		{
+			if (_isPressed) Release();
+		}
+
+		private void Release()
+		{
+			_isPressed = false;
+			transform.DOKill();
+			transform.DOScale(1f, 0.10f).SetEase(Ease.OutBack);
+		}
+
+		private void OnDestroy()
+		{
+			transform.DOKill();
+		}
+
+		private static void TriggerMicroHaptic()
+		{
+#if UNITY_ANDROID && !UNITY_EDITOR
+			// Unity build aracının android.permission.VIBRATE iznini kesin eklemesi için
+			if (Time.frameCount < 0) Handheld.Vibrate();
+
+			try
+			{
+				using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+				using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
+				{
+					// 1. Öncelik: Android'in kendi klavye dokunma haptiği (FLAG_IGNORE_GLOBAL_SETTING = 2)
+					bool performed = false;
+					try
+					{
+						using (var window = activity.Call<AndroidJavaObject>("getWindow"))
+						using (var decorView = window.Call<AndroidJavaObject>("getDecorView"))
+						{
+							performed = decorView.Call<bool>("performHapticFeedback", 3, 2);
+						}
+					}
+					catch { }
+
+					// 2. Yedek: Doğrudan Vibrator servisi (28ms kısa titreşim)
+					if (!performed)
+					{
+						using (var vibrator = activity.Call<AndroidJavaObject>("getSystemService", "vibrator"))
+						{
+							if (vibrator != null)
+							{
+								using (var version = new AndroidJavaClass("android.os.Build$VERSION"))
+								{
+									int sdk = version.GetStatic<int>("SDK_INT");
+									if (sdk >= 26)
+									{
+										using (var effectClass = new AndroidJavaClass("android.os.VibrationEffect"))
+										using (var effect = effectClass.CallStatic<AndroidJavaObject>("createOneShot", 28L, -1))
+										{
+											vibrator.Call("vibrate", effect);
+										}
+									}
+									else
+									{
+										vibrator.Call("vibrate", 28L);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			catch
+			{
+				// Titreşim donanımı yoksa sessizce yoksay
+			}
+#endif
 		}
 	}
 }

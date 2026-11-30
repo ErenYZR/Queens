@@ -11,6 +11,7 @@ namespace Queens.UI
 	{
 		public readonly string Id;
 		public readonly string DisplayName;
+		public readonly string EnglishName;
 		public readonly Color BackdropOverlay;
 		public readonly Color BarBg;
 		public readonly Color ButtonBg;
@@ -21,6 +22,7 @@ namespace Queens.UI
 		public ThemePalette(
 			string id,
 			string displayName,
+			string englishName,
 			Color backdropOverlay,
 			Color barBg,
 			Color buttonBg,
@@ -30,6 +32,7 @@ namespace Queens.UI
 		{
 			Id = id;
 			DisplayName = displayName;
+			EnglishName = englishName;
 			BackdropOverlay = backdropOverlay;
 			BarBg = barBg;
 			ButtonBg = buttonBg;
@@ -37,43 +40,63 @@ namespace Queens.UI
 			ButtonText = buttonText;
 			AccentText = accentText;
 		}
+
+		public string GetName(bool isTurkish) => isTurkish ? DisplayName : EnglishName;
 	}
 
 	public readonly struct BackgroundOption
 	{
 		public readonly string Id;
 		public readonly string DisplayName;
+		public readonly string EnglishName;
 		public readonly string ResourcePath;
 
-		public BackgroundOption(string id, string displayName, string resourcePath)
+		public BackgroundOption(string id, string displayName, string englishName, string resourcePath)
 		{
 			Id = id;
 			DisplayName = displayName;
+			EnglishName = englishName;
 			ResourcePath = resourcePath;
 		}
+
+		public string GetName(bool isTurkish) => isTurkish ? DisplayName : EnglishName;
 	}
 
 	public readonly struct QueensPalette
 	{
 		public readonly string Id;
 		public readonly string DisplayName;
+		public readonly string EnglishName;
 		public readonly Color[] Colors;
 
-		public QueensPalette(string id, string displayName, Color[] colors)
+		public QueensPalette(string id, string displayName, string englishName, Color[] colors)
 		{
 			Id = id;
 			DisplayName = displayName;
+			EnglishName = englishName;
 			Colors = colors;
 		}
+
+		public string GetName(bool isTurkish) => isTurkish ? DisplayName : EnglishName;
 	}
 
 	public static class ThemeManager
 	{
+		public static bool IsTurkish => StatsSaveService.Data.appLanguage != "en";
+		public static string T(string tr, string en) => IsTurkish ? tr : en;
+
+		public static void ToggleAppLanguage()
+		{
+			StatsSaveService.Data.appLanguage = IsTurkish ? "en" : "tr";
+			StatsSaveService.Save();
+		}
+
 		public static readonly ThemePalette[] Themes =
 		{
 			new ThemePalette(
 				"espresso",
 				"Koyu Tema",
+				"Dark Theme",
 				new Color(0.08f, 0.06f, 0.10f, 0.76f),
 				new Color(0.10f, 0.08f, 0.12f, 0.90f),
 				new Color(0.165f, 0.137f, 0.188f, 1f),
@@ -84,6 +107,7 @@ namespace Queens.UI
 			new ThemePalette(
 				"daylight",
 				"Aydınlık Tema",
+				"Light Theme",
 				new Color(0.95f, 0.92f, 0.87f, 0.42f),
 				new Color(0.94f, 0.90f, 0.84f, 0.92f),
 				new Color(0.96f, 0.93f, 0.88f, 1f),
@@ -94,6 +118,7 @@ namespace Queens.UI
 			new ThemePalette(
 				"calm",
 				"Sakin Tema",
+				"Calm Theme",
 				new Color(0.07f, 0.12f, 0.13f, 0.64f),
 				new Color(0.09f, 0.15f, 0.16f, 0.90f),
 				new Color(0.13f, 0.21f, 0.22f, 1f),
@@ -104,6 +129,7 @@ namespace Queens.UI
 			new ThemePalette(
 				"space",
 				"Gece / Uzay",
+				"Night / Space",
 				new Color(0.04f, 0.05f, 0.12f, 0.74f),
 				new Color(0.06f, 0.08f, 0.17f, 0.92f),
 				new Color(0.10f, 0.12f, 0.24f, 1f),
@@ -114,16 +140,18 @@ namespace Queens.UI
 
 		public static readonly BackgroundOption[] Backgrounds =
 		{
-			new BackgroundOption("bg_meadow", "Çayır", "Backgrounds/bg_meadow"),
-			new BackgroundOption("bg_lake", "Göl", "Backgrounds/bg_lake"),
-			new BackgroundOption("bg_stars", "Yıldızlar", "Backgrounds/bg_stars"),
-			new BackgroundOption("bg_space", "Uzay", "Backgrounds/bg_space"),
-			new BackgroundOption("bg_forest", "Orman", "Backgrounds/bg_forest")
+			new BackgroundOption("bg_meadow", "Çayır", "Meadow", "Backgrounds/bg_meadow"),
+			new BackgroundOption("bg_lake", "Göl", "Lake", "Backgrounds/bg_lake"),
+			new BackgroundOption("bg_mountain_lake", "Dağ Gölü", "Mountain Lake", "Backgrounds/bg_mountain_lake"),
+			new BackgroundOption("bg_forest", "Orman", "Forest", "Backgrounds/bg_forest"),
+			new BackgroundOption("bg_cabin", "Orman Kulübesi", "Forest Cabin", "Backgrounds/bg_cabin"),
+			new BackgroundOption("bg_stars", "Yıldızlar", "Starry Night", "Backgrounds/bg_stars"),
+			new BackgroundOption("bg_space", "Uzay", "Outer Space", "Backgrounds/bg_space")
 		};
 
 		public static readonly QueensPalette[] QueensPalettes =
 		{
-			new QueensPalette("classic", "Canlı", new[]
+			new QueensPalette("classic", "Canlı", "Vibrant", new[]
 			{
 				new Color(0.90f, 0.50f, 0.39f, 1f),
 				new Color(0.45f, 0.74f, 0.58f, 1f),
@@ -134,7 +162,7 @@ namespace Queens.UI
 				new Color(0.92f, 0.64f, 0.45f, 1f),
 				new Color(0.38f, 0.76f, 0.75f, 1f)
 			}),
-			new QueensPalette("pastel", "Pastel", new[]
+			new QueensPalette("pastel", "Pastel", "Pastel", new[]
 			{
 				new Color(0.96f, 0.74f, 0.76f, 1f),
 				new Color(0.71f, 0.87f, 0.78f, 1f),
@@ -145,7 +173,7 @@ namespace Queens.UI
 				new Color(0.76f, 0.90f, 0.89f, 1f),
 				new Color(0.89f, 0.83f, 0.76f, 1f)
 			}),
-			new QueensPalette("calm", "Sonbahar", new[]
+			new QueensPalette("calm", "Sonbahar", "Autumn", new[]
 			{
 				new Color(0.80f, 0.38f, 0.25f, 1f), // Kiremit
 				new Color(0.24f, 0.56f, 0.44f, 1f), // Çam yeşili
@@ -156,7 +184,7 @@ namespace Queens.UI
 				new Color(0.55f, 0.64f, 0.27f, 1f), // Zeytin yeşili
 				new Color(0.76f, 0.48f, 0.30f, 1f)  // Tarçın
 			}),
-			new QueensPalette("dark", "Mücevher", new[]
+			new QueensPalette("dark", "Mücevher", "Jewel", new[]
 			{
 				new Color(0.72f, 0.20f, 0.28f, 1f), // Yakut
 				new Color(0.14f, 0.56f, 0.42f, 1f), // Zümrüt

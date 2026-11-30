@@ -23,11 +23,44 @@ namespace Queens.Generation
 			_targetPoolSize = targetPoolSize;
 		}
 
+		public void SeedFromDiskCache(int boardSize)
+		{
+			var cached = SessionSaveService.GetCachedQueensList(boardSize);
+			if (cached == null || cached.Count == 0) return;
+
+			for (int i = 0; i < cached.Count && _pool.Count < _targetPoolSize; i++)
+			{
+				var c = cached[i];
+				if (c == null || c.regionGrid == null || c.regionGrid.Length != boardSize * boardSize)
+					continue;
+
+				LevelBlueprint bpCheck = new LevelBlueprint(c.boardSize);
+				Array.Copy(c.regionGrid, bpCheck.RegionGrid, c.regionGrid.Length);
+				if (!HumanLogicSolver.HasUniqueSolution(bpCheck) || !HumanLogicSolver.IsSolvableWithoutGuessing(bpCheck))
+					continue;
+
+				LevelData ld = ScriptableObject.CreateInstance<LevelData>();
+				ld.gridSize = c.boardSize;
+				ld.regionGrid = (int[])c.regionGrid.Clone();
+				ld.solutionQueens = new List<Vector2Int>(c.solutionQueens);
+				_pool.Enqueue(ld);
+			}
+		}
+
 		public bool TryDequeue(out LevelData level)
 		{
 			if (_pool.Count > 0)
 			{
 				level = _pool.Dequeue();
+				if (level != null)
+				{
+					var cached = SessionSaveService.GetCachedQueensList(level.gridSize);
+					if (cached != null && cached.Count > 0)
+					{
+						cached.RemoveAt(0);
+						SessionSaveService.Save();
+					}
+				}
 				return true;
 			}
 			level = null;
@@ -72,6 +105,19 @@ namespace Queens.Generation
 							// await sonrası otomatik olarak Main Thread'deyiz -> ScriptableObject oluşturabiliriz
 							LevelData readyLevel = LevelGenerator.ToLevelData(bp);
 							_pool.Enqueue(readyLevel);
+
+							var cached = SessionSaveService.GetCachedQueensList(bp.GridSize);
+							if (cached != null && cached.Count < _targetPoolSize)
+							{
+								cached.Add(new CachedQueensLevel
+								{
+									boardSize = bp.GridSize,
+									regionGrid = (int[])bp.RegionGrid.Clone(),
+									solutionQueens = new List<Vector2Int>(bp.SolutionQueens)
+								});
+								SessionSaveService.Save();
+							}
+
 							onLevelAdded?.Invoke();
 						}
 					}
@@ -99,7 +145,8 @@ namespace Queens.Generation
 			while (!token.IsCancellationRequested)
 			{
 				LevelBlueprint temp = LevelGenerator.GenerateBlueprintWithShapes(request, rng);
-				if (HumanLogicSolver.IsSolvableWithoutGuessing(temp) &&
+				if (HumanLogicSolver.HasUniqueSolution(temp) &&
+					HumanLogicSolver.IsSolvableWithoutGuessing(temp) &&
 					LevelGenerator.AreRegionsContiguous(temp))
 				{
 					return temp;
@@ -107,6 +154,45 @@ namespace Queens.Generation
 			}
 
 			return null;
+		}
+
+		public static LevelData GenerateImmediate(LevelConfig config)
+		{
+			GenerationRequest request = LevelGenerator.CreateRequest(config);
+			System.Random rng = new System.Random(Guid.NewGuid().GetHashCode());
+
+			for (int i = 0; i < 500; i++)
+			{
+				LevelBlueprint temp = LevelGenerator.GenerateBlueprintWithShapes(request, rng);
+				if (HumanLogicSolver.HasUniqueSolution(temp) &&
+					HumanLogicSolver.IsSolvableWithoutGuessing(temp) &&
+					LevelGenerator.AreRegionsContiguous(temp))
+				{
+					return LevelGenerator.ToLevelData(temp);
+				}
+			}
+
+			return LevelGenerator.GenerateLevelWithShapes(config);
+		}
+
+		public static LevelData GenerateDeterministic(LevelConfig config, int seed)
+		{
+			GenerationRequest request = LevelGenerator.CreateRequest(config);
+			System.Random rng = new System.Random(seed);
+
+			for (int i = 0; i < 500; i++)
+			{
+				LevelBlueprint temp = LevelGenerator.GenerateBlueprintWithShapes(request, rng);
+				if (HumanLogicSolver.HasUniqueSolution(temp) &&
+					HumanLogicSolver.IsSolvableWithoutGuessing(temp) &&
+					LevelGenerator.AreRegionsContiguous(temp))
+				{
+					return LevelGenerator.ToLevelData(temp);
+				}
+			}
+
+			LevelBlueprint fallback = LevelGenerator.GenerateBlueprintWithShapes(request, new System.Random(seed));
+			return LevelGenerator.ToLevelData(fallback);
 		}
 
 		public void Clear()
