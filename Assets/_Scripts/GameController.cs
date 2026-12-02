@@ -31,11 +31,15 @@ namespace Queens.Controller
 		public event Action OnHintCleared;
 
 		public bool IsDailyMode => _isDailyMode;
+		public int CurrentBoardSize => _board != null ? _board.Size : (_currentModeConfig != null ? _currentModeConfig.boardSize : 6);
+		public bool IsShowingConflictWarning => _showingConflictWarning;
 		public string DailyDateKey => _dailyDateKey;
 		public string DailyModeKey => _dailyModeKey;
 		public bool UsedHintInCurrentLevel => _usedHintInCurrentLevel;
+		public bool UsedCheckInCurrentLevel => _usedCheckInCurrentLevel;
+		public Sprite GetQueenSprite() => cellPrefab != null ? cellPrefab.QueenSprite : null;
 		public float CurrentElapsedSeconds =>
-			_board == null ? 0f : (_isGameWon ? _finalElapsed : (_accumulatedElapsed + Mathf.Max(0f, Time.realtimeSinceStartup - _levelStartTime)));
+			_board == null ? 0f : (_isGameWon ? _finalElapsed : (_accumulatedElapsed + (!_isTimerPaused && _levelStartTime > 0f ? Mathf.Max(0f, Time.realtimeSinceStartup - _levelStartTime) : 0f)));
 
 		[Header("Menu & UI")]
 		[SerializeField] private ModeSelection[] modeSelections;
@@ -71,6 +75,7 @@ namespace Queens.Controller
 		private bool _isGameWon = false;
 		private bool _isDailyMode = false;
 		private bool _usedHintInCurrentLevel = false;
+		private bool _usedCheckInCurrentLevel = false;
 		private float _finalElapsed = 0f;
 		private string _dailyDateKey;
 		private string _dailyModeKey;
@@ -84,6 +89,7 @@ namespace Queens.Controller
 		private LevelData _currentLevelData;
 		private float _levelStartTime;
 		private float _accumulatedElapsed;
+		private bool _isTimerPaused;
 
 		private void Awake()
 		{
@@ -213,6 +219,38 @@ namespace Queens.Controller
 			}
 		}
 
+		public bool OpenCompletedDailyQueens(DailyPuzzleResult res)
+		{
+			if (res == null || !res.completed || res.boardSize <= 0 || res.boardRegions == null || res.boardRegions.Length != res.boardSize * res.boardSize)
+				return false;
+
+			_isDailyMode = true;
+			_dailyDateKey = res.dateKey;
+			_dailyModeKey = res.modeKey;
+			_isGameWon = false;
+
+			OnGameStarted?.Invoke();
+
+			LevelData completedLevel = ScriptableObject.CreateInstance<LevelData>();
+			completedLevel.gridSize = res.boardSize;
+			completedLevel.regionGrid = (int[])res.boardRegions.Clone();
+			completedLevel.solutionQueens = new List<Vector2Int>();
+
+			LoadLevel(completedLevel, res.boardStates, 0f);
+			_isGameWon = true;
+			_usedHintInCurrentLevel = res.usedHint;
+			_usedCheckInCurrentLevel = res.usedCheck;
+
+			string trInfo = $"Günlük tamamlandı! ({res.scoreSummary})" +
+				(res.usedHint ? " · İpucu" : " · İpucusuz") +
+				(res.usedCheck ? " · Kontrol kullanıldı" : string.Empty);
+			string enInfo = $"Daily completed! ({res.scoreSummary})" +
+				(res.usedHint ? " · Hint used" : " · No hints") +
+				(res.usedCheck ? " · Check used" : string.Empty);
+			OnHintExplained?.Invoke(trInfo, enInfo);
+			return true;
+		}
+
 		public void LoadNextLevel()
 		{
 			OnGameStarted?.Invoke();
@@ -276,7 +314,9 @@ namespace Queens.Controller
 			_board.OnCellStateChanged += HandleBoardCellStateChanged;
 			_accumulatedElapsed = previousElapsed;
 			_levelStartTime = Time.realtimeSinceStartup;
+			_isTimerPaused = false;
 			_usedHintInCurrentLevel = false;
+			_usedCheckInCurrentLevel = false;
 			_finalElapsed = 0f;
 
 			Color[] activeColors = Queens.UI.ThemeManager.CurrentQueensPalette.Colors;
@@ -495,7 +535,23 @@ namespace Queens.Controller
 				StatsSaveService.RecordQueensWin(_board.Size, elapsed);
 				if (_isDailyMode)
 				{
-					DailySaveService.SaveResult(_dailyDateKey, _dailyModeKey, true, string.Empty, StatsSaveService.FormatDuration(elapsed), null, _usedHintInCurrentLevel);
+					int[] finalStates = new int[_board.Size * _board.Size];
+					for (int y = 0; y < _board.Size; y++)
+						for (int x = 0; x < _board.Size; x++)
+							finalStates[y * _board.Size + x] = (int)_board.GetCell(x, y).State;
+
+					DailySaveService.SaveResult(
+						_dailyDateKey,
+						_dailyModeKey,
+						true,
+						string.Empty,
+						StatsSaveService.FormatDuration(elapsed),
+						null,
+						_usedHintInCurrentLevel,
+						_usedCheckInCurrentLevel,
+						_board.Size,
+						_currentLevelData != null ? _currentLevelData.regionGrid : null,
+						finalStates);
 					SessionSaveService.ClearQueensSession(_board.Size, isDaily: true);
 				}
 				else
@@ -560,6 +616,8 @@ namespace Queens.Controller
 		private void ReturnToMainMenu()
 		{
 			SaveActiveQueensSession();
+			_isTimerPaused = true;
+			_levelStartTime = 0f;
 
 			if (_currentLevelData != null)
 			{
@@ -590,9 +648,32 @@ namespace Queens.Controller
 			}
 		}
 
-		private void OnApplicationPause(bool pauseStatus)
+		private void OnApplicationPause(bool pauseStatus) => HandleQueensBackgroundState(pauseStatus, saveSession: pauseStatus);
+		private void OnApplicationFocus(bool hasFocus) => HandleQueensBackgroundState(!hasFocus, saveSession: false);
+
+		private void HandleQueensBackgroundState(bool paused, bool saveSession)
 		{
-			if (pauseStatus) SaveActiveQueensSession();
+			if (paused)
+			{
+				if (!_isTimerPaused && _board != null && !_isGameWon && _levelStartTime > 0f)
+				{
+					float delta = Mathf.Max(0f, Time.realtimeSinceStartup - _levelStartTime);
+					_accumulatedElapsed += delta;
+					StatsSaveService.AddPlayTime(delta);
+					StatsSaveService.Save();
+				}
+				_isTimerPaused = true;
+				_levelStartTime = 0f;
+				if (saveSession) SaveActiveQueensSession();
+			}
+			else
+			{
+				if (_isTimerPaused && _board != null && !_isGameWon)
+				{
+					_isTimerPaused = false;
+					_levelStartTime = Time.realtimeSinceStartup;
+				}
+			}
 		}
 
 		private void OnApplicationQuit()
@@ -620,9 +701,10 @@ namespace Queens.Controller
 				for (int x = 0; x < _board.Size; x++)
 				{
 					Vector2Int pos = new Vector2Int(x, y);
+					CellState st = _board.GetCell(x, y).State;
+					bool inSol = _currentLevelData.solutionQueens.Contains(pos);
 
-					if (_board.GetCell(x, y).State == CellState.Queen &&
-						!_currentLevelData.solutionQueens.Contains(pos))
+					if ((st == CellState.Queen && !inSol) || (st == CellState.Cross && inSol))
 					{
 						_boardView.HighlightError(x, y);
 						hasError = true;
@@ -634,15 +716,15 @@ namespace Queens.Controller
 			{
 				_usedHintInCurrentLevel = true;
 				OnHintExplained?.Invoke(
-					"Önce tahtadaki hatalı vezirleri düzeltmelisin (kırmızıyla işaretlendi).",
-					"Fix the wrong Queens highlighted in red first.");
+					"Önce tahtadaki hatalı vezir veya çarpıları düzeltmelisin (kırmızıyla işaretlendi).",
+					"Fix the wrong Queens or Xs highlighted in red first.");
 				return;
 			}
 
 			_usedHintInCurrentLevel = true;
 			LogicalHint nextMove = HumanLogicSolver.GetNextLogicalHint(_board);
 
-			if (nextMove.Found)
+			if (nextMove.Found && !(nextMove.SuggestedState == CellState.Queen && !_currentLevelData.solutionQueens.Contains(nextMove.Position)))
 			{
 				if (nextMove.HighlightCells != null && nextMove.HighlightCells.Count > 0)
 					_boardView.SetScopeHighlight(nextMove.HighlightCells);
@@ -708,6 +790,7 @@ namespace Queens.Controller
 		private void CheckErrorsOnly()
 		{
 			if (_isGameWon || _currentLevelData == null) return;
+			_usedCheckInCurrentLevel = true;
 
 			bool foundError = false;
 
@@ -776,7 +859,7 @@ namespace Queens.Controller
 			Color[] activeColors = Queens.UI.ThemeManager.CurrentQueensPalette.Colors;
 			if (activeColors == null || activeColors.Length == 0) activeColors = regionColors;
 
-			foreach (var cv in FindObjectsByType<Queens.View.CellView>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+			foreach (var cv in FindObjectsByType<Queens.View.CellView>(FindObjectsInactive.Exclude))
 			{
 				int rid = _board.GetCell(cv.X, cv.Y).RegionId;
 				if (rid >= 0 && rid < activeColors.Length)

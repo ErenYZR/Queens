@@ -43,7 +43,8 @@ namespace Queens.Wordle.View
 			Action onBackspace,
 			Action onEnter,
 			Sprite keySprite = null,
-			bool includeSpaceKey = false)
+			bool includeSpaceKey = false,
+			bool includeEnterKey = true)
 		{
 			_language = language;
 			_font = font;
@@ -51,7 +52,7 @@ namespace Queens.Wordle.View
 			_onBackspace = onBackspace;
 			_onEnter = onEnter;
 			_keySprite = keySprite != null ? keySprite : Queens.UI.RoundedSpriteProvider.Get(12);
-			_keyMinHeight = includeSpaceKey ? 72f : 96f;
+			_keyMinHeight = includeSpaceKey ? 78f : 104f;
 
 			_keyImages.Clear();
 			_keyStatuses.Clear();
@@ -78,7 +79,7 @@ namespace Queens.Wordle.View
 				rowObj.transform.SetParent(transform, false);
 
 				HorizontalLayoutGroup hLayout = rowObj.GetComponent<HorizontalLayoutGroup>();
-				hLayout.spacing = 6f;
+				hLayout.spacing = 4f;
 				hLayout.childAlignment = TextAnchor.MiddleCenter;
 				hLayout.childControlWidth = true;
 				hLayout.childControlHeight = true;
@@ -88,6 +89,8 @@ namespace Queens.Wordle.View
 				string[] tokens = rowStr.Split(' ');
 				foreach (string token in tokens)
 				{
+					if (!includeEnterKey && token == "ENTER")
+						continue;
 					CreateKeyButton(rowObj.transform, token);
 				}
 			}
@@ -141,10 +144,12 @@ namespace Queens.Wordle.View
 
 			TextMeshProUGUI tmp = textObj.GetComponent<TextMeshProUGUI>();
 			if (_font != null) tmp.font = _font;
-			string delLabel = _language == WordleLanguage.TR ? "SİL" : "DEL";
+			bool hasBackspaceGlyph = (_font != null && _font.HasCharacter('\u232B')) ||
+									 (TMP_Settings.defaultFontAsset != null && TMP_Settings.defaultFontAsset.HasCharacter('\u232B'));
+			string delLabel = hasBackspaceGlyph ? "\u232B" : "←";
 			string spaceLabel = _language == WordleLanguage.TR ? "BOŞLUK" : "SPACE";
 			tmp.text = token == "DEL" ? delLabel : (token == "ENTER" ? "OK" : (isSpace ? spaceLabel : token));
-			tmp.fontSize = (isAction || isSpace) ? 26f : 36f;
+			tmp.fontSize = token == "DEL" ? 42f : ((isAction || isSpace) ? 28f : 40f);
 			tmp.fontStyle = FontStyles.Bold;
 			tmp.alignment = TextAlignmentOptions.Center;
 			tmp.color = new Color(0.96f, 0.97f, 0.99f, 1f);
@@ -238,61 +243,80 @@ namespace Queens.Wordle.View
 			transform.DOKill();
 		}
 
+#if UNITY_ANDROID && !UNITY_EDITOR
+		private static bool _hapticInitialized;
+		private static AndroidJavaObject _vibrator;
+		private static AndroidJavaObject _clickEffect;
+		private static AndroidJavaObject _audioAttributes;
+		private static int _sdkInt;
+#endif
+
 		private static void TriggerMicroHaptic()
 		{
-#if UNITY_ANDROID && !UNITY_EDITOR
-			// Unity build aracının android.permission.VIBRATE iznini kesin eklemesi için
-			if (Time.frameCount < 0) Handheld.Vibrate();
+			if (!Queens.Data.StatsSaveService.Data.vibrationEnabled)
+				return;
 
+#if UNITY_ANDROID && !UNITY_EDITOR
 			try
 			{
-				using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
-				using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
+				if (!_hapticInitialized)
 				{
-					// 1. Öncelik: Android'in kendi klavye dokunma haptiği (FLAG_IGNORE_GLOBAL_SETTING = 2)
-					bool performed = false;
-					try
-					{
-						using (var window = activity.Call<AndroidJavaObject>("getWindow"))
-						using (var decorView = window.Call<AndroidJavaObject>("getDecorView"))
-						{
-							performed = decorView.Call<bool>("performHapticFeedback", 3, 2);
-						}
-					}
-					catch { }
+					_hapticInitialized = true;
+					using (var version = new AndroidJavaClass("android.os.Build$VERSION"))
+						_sdkInt = version.GetStatic<int>("SDK_INT");
 
-					// 2. Yedek: Doğrudan Vibrator servisi (28ms kısa titreşim)
-					if (!performed)
+					using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+					using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
 					{
-						using (var vibrator = activity.Call<AndroidJavaObject>("getSystemService", "vibrator"))
+						if (_sdkInt >= 31)
 						{
-							if (vibrator != null)
+							using (var vm = activity.Call<AndroidJavaObject>("getSystemService", "vibrator_manager"))
 							{
-								using (var version = new AndroidJavaClass("android.os.Build$VERSION"))
-								{
-									int sdk = version.GetStatic<int>("SDK_INT");
-									if (sdk >= 26)
-									{
-										using (var effectClass = new AndroidJavaClass("android.os.VibrationEffect"))
-										using (var effect = effectClass.CallStatic<AndroidJavaObject>("createOneShot", 28L, -1))
-										{
-											vibrator.Call("vibrate", effect);
-										}
-									}
-									else
-									{
-										vibrator.Call("vibrate", 28L);
-									}
-								}
+								if (vm != null) _vibrator = vm.Call<AndroidJavaObject>("getDefaultVibrator");
+							}
+						}
+						if (_vibrator == null)
+							_vibrator = activity.Call<AndroidJavaObject>("getSystemService", "vibrator");
+
+						if (_vibrator != null && _sdkInt >= 26)
+						{
+							using (var effectClass = new AndroidJavaClass("android.os.VibrationEffect"))
+								_clickEffect = effectClass.CallStatic<AndroidJavaObject>("createOneShot", 25L, -1);
+
+							using (var aaBuilder = new AndroidJavaObject("android.media.AudioAttributes$Builder"))
+							{
+								aaBuilder.Call<AndroidJavaObject>("setContentType", 4); // CONTENT_TYPE_SONIFICATION
+								aaBuilder.Call<AndroidJavaObject>("setUsage", 13);      // USAGE_ASSISTANCE_SONIFICATION
+								_audioAttributes = aaBuilder.Call<AndroidJavaObject>("build");
 							}
 						}
 					}
 				}
+
+				if (_vibrator != null)
+				{
+					if (_sdkInt >= 26 && _clickEffect != null)
+					{
+						if (_audioAttributes != null)
+							_vibrator.Call("vibrate", _clickEffect, _audioAttributes);
+						else
+							_vibrator.Call("vibrate", _clickEffect);
+					}
+					else
+					{
+						_vibrator.Call("vibrate", 25L);
+					}
+					return;
+				}
 			}
 			catch
 			{
-				// Titreşim donanımı yoksa sessizce yoksay
+				// Vibrator servisi kullanılamazsa aşağıdaki yedeğe düş
 			}
+
+			Handheld.Vibrate();
+#elif UNITY_IOS && !UNITY_EDITOR
+			Handheld.Vibrate();
 #endif
 		}
 	}

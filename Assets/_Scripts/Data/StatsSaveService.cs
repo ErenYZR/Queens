@@ -39,6 +39,12 @@ namespace Queens.Data
 		public int queens7Solved = 0;
 		public float queens7BestTime = 0f;
 
+		// Patches İstatistikleri
+		public int patches6Solved = 0;
+		public float patches6BestTime = 0f;
+		public int patches7Solved = 0;
+		public float patches7BestTime = 0f;
+
 		// Wordle Genel İstatistikleri
 		public int wordlePlayed = 0;
 		public int wordleWon = 0;
@@ -67,9 +73,11 @@ namespace Queens.Data
 
 		// Ayarlar
 		public bool autoCrossEnabled = false;
+		public bool vibrationEnabled = true;
 		public string selectedThemeId = "espresso";
 		public string selectedBackgroundId = "bg_meadow";
 		public string selectedQueensPaletteId = "classic";
+		public string selectedPatchesPaletteId = "vivid";
 		public int targetFps = 60;
 		public string appLanguage = "tr";
 	}
@@ -180,6 +188,23 @@ namespace Queens.Data
 				Data.queens7Solved++;
 				if (Data.queens7BestTime <= 0f || clearSeconds < Data.queens7BestTime)
 					Data.queens7BestTime = clearSeconds;
+			}
+			Save();
+		}
+
+		public static void RecordPatchesWin(int boardSize, float clearSeconds)
+		{
+			if (boardSize == 6)
+			{
+				Data.patches6Solved++;
+				if (Data.patches6BestTime <= 0f || clearSeconds < Data.patches6BestTime)
+					Data.patches6BestTime = clearSeconds;
+			}
+			else if (boardSize == 7)
+			{
+				Data.patches7Solved++;
+				if (Data.patches7BestTime <= 0f || clearSeconds < Data.patches7BestTime)
+					Data.patches7BestTime = clearSeconds;
 			}
 			Save();
 		}

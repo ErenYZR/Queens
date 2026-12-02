@@ -161,7 +161,7 @@ namespace Queens.Generation
 			GenerationRequest request = LevelGenerator.CreateRequest(config);
 			System.Random rng = new System.Random(Guid.NewGuid().GetHashCode());
 
-			for (int i = 0; i < 500; i++)
+			for (int i = 0; i < 2000; i++)
 			{
 				LevelBlueprint temp = LevelGenerator.GenerateBlueprintWithShapes(request, rng);
 				if (HumanLogicSolver.HasUniqueSolution(temp) &&
@@ -180,7 +180,7 @@ namespace Queens.Generation
 			GenerationRequest request = LevelGenerator.CreateRequest(config);
 			System.Random rng = new System.Random(seed);
 
-			for (int i = 0; i < 500; i++)
+			for (int i = 0; i < 2000; i++)
 			{
 				LevelBlueprint temp = LevelGenerator.GenerateBlueprintWithShapes(request, rng);
 				if (HumanLogicSolver.HasUniqueSolution(temp) &&

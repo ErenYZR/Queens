@@ -99,6 +99,37 @@ namespace Queens.MiddleWord.Controller
 				Keyboard.current.onTextInput -= HandlePhysicalTextInput;
 		}
 
+		private void OnApplicationPause(bool pauseStatus)
+		{
+			HandleBackgroundState(pauseStatus);
+		}
+
+		private void OnApplicationFocus(bool hasFocus)
+		{
+			HandleBackgroundState(!hasFocus);
+		}
+
+		private void HandleBackgroundState(bool paused)
+		{
+			if (!_isBuilt || _isGameOver || !gameObject.activeInHierarchy) return;
+			if (paused)
+			{
+				SaveActiveSession();
+				if (_gameStartTime > 0f)
+				{
+					float delta = Mathf.Max(0f, Time.realtimeSinceStartup - _gameStartTime);
+					_accumulatedElapsed += delta;
+					StatsSaveService.AddPlayTime(delta);
+					StatsSaveService.Save();
+					_gameStartTime = 0f;
+				}
+			}
+			else
+			{
+				_gameStartTime = Time.realtimeSinceStartup;
+			}
+		}
+
 		private void Update()
 		{
 			if (!_isBuilt || _isGameOver || Keyboard.current == null) return;
@@ -158,7 +189,67 @@ namespace Queens.MiddleWord.Controller
 
 			if (_langButtonObj != null) _langButtonObj.SetActive(false);
 
+			DailyPuzzleResult completed = DailySaveService.GetResult(dateKey, _dailyModeKey);
+			if (completed != null && completed.completed)
+			{
+				ShowCompletedDailyMiddleWord(language, completed, seed);
+				return;
+			}
+
+			ActiveMiddleWordSession saved = SessionSaveService.GetMiddleWordSession(language, isDaily: true);
+			if (saved.hasActiveGame && saved.dateKey == dateKey && saved.guessCount >= 1 && !string.IsNullOrEmpty(saved.targetWord))
+			{
+				RestoreFromSession(saved);
+				return;
+			}
+
 			StartNewGame(language, seed);
+		}
+
+		private void ShowCompletedDailyMiddleWord(WordleLanguage language, DailyPuzzleResult res, int seed)
+		{
+			StartNewGame(language, seed);
+			if (res.detailLines != null)
+			{
+				foreach (string entry in res.detailLines)
+				{
+					if (string.IsNullOrEmpty(entry) || entry.Length < 3) continue;
+					bool isBefore = entry.StartsWith("B:");
+					string w = entry.Substring(2);
+					if (!ActiveBank.TryGetIndex(w, out int idx)) continue;
+					if (isBefore)
+					{
+						_beforeWords.Add(w);
+						var card = CreateBoundaryCard(_beforeContent, insertAtTop: false);
+						card.SetData(w, Mathf.Abs(_targetIndex - idx), _initialDistance, isBefore: true, _currentLanguage == WordleLanguage.TR, animate: false);
+					}
+					else
+					{
+						_afterWords.Add(w);
+						var card = CreateBoundaryCard(_afterContent, insertAtTop: true);
+						card.SetData(w, Mathf.Abs(idx - _targetIndex), _initialDistance, isBefore: false, _currentLanguage == WordleLanguage.TR, animate: false);
+					}
+					_guessCount++;
+				}
+				if (res.won) _guessCount++;
+			}
+			UpdateGuessCountText();
+			_isGameOver = true;
+			_currentInput = !string.IsNullOrEmpty(res.targetWord) ? res.targetWord : ActiveBank.GetWordAt(_targetIndex);
+			RefreshInputDisplay();
+			if (_keyboardView != null) _keyboardView.gameObject.SetActive(false);
+			if (_newGameButtonObj != null) _newGameButtonObj.SetActive(false);
+			if (_dailyShareButtonObj != null)
+			{
+				bool tr = ThemeManager.IsTurkish;
+				string modeTitle = _currentLanguage == WordleLanguage.TR
+					? (tr ? "Günlük Middle Word (TR)" : "Daily Middle Word (TR)")
+					: (tr ? "Günlük Middle Word (EN)" : "Daily Middle Word (EN)");
+				_lastShareText = DailySaveService.BuildShareText(_dailyDateKey, modeTitle, res.won, res.scoreSummary, false, tr);
+				if (_dailyShareButtonText != null) _dailyShareButtonText.text = tr ? "Paylaş" : "Share";
+				_dailyShareButtonObj.SetActive(true);
+			}
+			ShowPersistentEndBanner(res.won, _currentInput);
 		}
 
 		public void CloseMiddleWord()
@@ -171,12 +262,6 @@ namespace Queens.MiddleWord.Controller
 			gameObject.SetActive(false);
 		}
 
-		private void OnApplicationPause(bool pause)
-		{
-			if (pause && _isBuilt && !_isGameOver)
-				SaveActiveSession();
-		}
-
 		private void EnsureBuilt()
 		{
 			if (_isBuilt) return;
@@ -187,28 +272,11 @@ namespace Queens.MiddleWord.Controller
 
 			_roundedSprite = RoundedSpriteProvider.Get(18);
 
-			Font modernFont = Resources.Load<Font>("Fonts/ModernUI-Bold");
-			if (modernFont != null)
-			{
-				_sharedFont = TMP_FontAsset.CreateFontAsset(modernFont);
-				if (_sharedFont != null)
-				{
-					_sharedFont.TryAddCharacters("ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZabcçdefgğhıijklmnoöprsştuüvyz0123456789.,:/-!?() ");
-					if (TMP_Settings.defaultFontAsset != null)
-					{
-						_sharedFont.fallbackFontAssetTable ??= new List<TMP_FontAsset>();
-						_sharedFont.fallbackFontAssetTable.Add(TMP_Settings.defaultFontAsset);
-					}
-				}
-			}
-
-			if (_sharedFont == null)
-			{
-				var existingTmp = FindFirstObjectByType<TextMeshProUGUI>(FindObjectsInactive.Include);
-				if (existingTmp != null) _sharedFont = existingTmp.font;
-			}
+			var existingTmp = FindAnyObjectByType<TextMeshProUGUI>(FindObjectsInactive.Include);
+			_sharedFont = WordGameUIHelper.GetSharedBoldFont(existingTmp != null ? existingTmp.font : null);
 
 			BuildUI();
+			ThemeManager.ApplyToScene(transform.parent, null);
 		}
 
 		private void BuildUI()
@@ -260,6 +328,7 @@ namespace Queens.MiddleWord.Controller
 			_titleText.fontStyle = FontStyles.Bold;
 			_titleText.alignment = TextAlignmentOptions.Center;
 			_titleText.color = new Color(0.95f, 0.80f, 0.48f, 1f);
+			_titleText.raycastTarget = false;
 
 			GameObject countObj = new GameObject("GuessCount", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
 			countObj.transform.SetParent(topBar.transform, false);
@@ -273,11 +342,17 @@ namespace Queens.MiddleWord.Controller
 			_guessCountText.fontSize = 24f;
 			_guessCountText.alignment = TextAlignmentOptions.Center;
 			_guessCountText.color = new Color(0.88f, 0.86f, 0.82f, 1f);
+			_guessCountText.raycastTarget = false;
 
-			_langButtonObj = CreateButton(topBar.transform, "LangBtn", "TR", new Vector2(1f, 0.5f), new Vector2(-202f, 0f), new Vector2(100f, 100f), ToggleLanguage);
+			_langButtonObj = CreateButton(topBar.transform, "LangBtn", "TR", new Vector2(1f, 0.5f), new Vector2(-280f, 0f), new Vector2(92f, 96f), ToggleLanguage);
 			_langButtonText = _langButtonObj.GetComponentInChildren<TextMeshProUGUI>();
 
-			CreateButton(topBar.transform, "InGameSettingsBtn", "Ayar", new Vector2(1f, 0.5f), new Vector2(-82f, 0f), new Vector2(108f, 100f), () => OnSettingsRequested?.Invoke());
+			CreateButton(topBar.transform, "HowToBtn", "?", new Vector2(1f, 0.5f), new Vector2(-178f, 0f), new Vector2(88f, 96f), () =>
+			{
+				WordGameUIHelper.ShowHowToPlay(transform, GameHowToType.MiddleWord, _sharedFont);
+			});
+
+			CreateButton(topBar.transform, "InGameSettingsBtn", "Ayar", new Vector2(1f, 0.5f), new Vector2(-76f, 0f), new Vector2(104f, 96f), () => OnSettingsRequested?.Invoke());
 
 			// 2. Durum / Bildirim Banner'ı
 			GameObject statusObj = new GameObject("StatusToast", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(CanvasGroup), typeof(Button));
@@ -313,14 +388,14 @@ namespace Queens.MiddleWord.Controller
 			BuildInputRow();
 
 			// 5. Alt Liste (After — en yakın tahmin üstte, eskiler aşağı doğru kayar)
-			_afterContent = CreateScrollStack("AfterStack", new Vector2(0.05f, 0.31f), new Vector2(0.95f, 0.49f), TextAnchor.UpperCenter);
+			_afterContent = CreateScrollStack("AfterStack", new Vector2(0.05f, 0.315f), new Vector2(0.95f, 0.49f), TextAnchor.UpperCenter);
 
 			// 6. Sanal Klavye (Mobil ve masaüstü kullanım için)
 			GameObject kbObj = new GameObject("MiddleVirtualKeyboard", typeof(RectTransform), typeof(WordleKeyboardView));
 			kbObj.transform.SetParent(transform, false);
 			RectTransform kbRect = kbObj.GetComponent<RectTransform>();
-			kbRect.anchorMin = new Vector2(0.02f, 0.015f);
-			kbRect.anchorMax = new Vector2(0.98f, 0.295f);
+			kbRect.anchorMin = new Vector2(0.015f, 0.06f);
+			kbRect.anchorMax = new Vector2(0.985f, 0.335f);
 			kbRect.offsetMin = Vector2.zero;
 			kbRect.offsetMax = Vector2.zero;
 			_keyboardView = kbObj.GetComponent<WordleKeyboardView>();
@@ -630,6 +705,13 @@ namespace Queens.MiddleWord.Controller
 
 			if (_titleText != null) _titleText.text = _isDailyMode ? $"GÜNLÜK MIDDLE ({_currentLanguage})" : $"MIDDLE WORD ({_currentLanguage})";
 			if (_langButtonText != null) _langButtonText.text = _currentLanguage.ToString();
+			if (_placeholderText != null)
+			{
+				_placeholderText.fontSize = 24f;
+				_placeholderText.text = _currentLanguage == WordleLanguage.TR
+					? "▲ ARADAKİ KELİMEYİ YAZ ▼"
+					: "▲ TYPE WORD IN BETWEEN ▼";
+			}
 			UpdateGuessCountText();
 
 			if (_newGameButtonObj != null) _newGameButtonObj.SetActive(false);
@@ -637,7 +719,7 @@ namespace Queens.MiddleWord.Controller
 			if (_keyboardView != null)
 			{
 				_keyboardView.gameObject.SetActive(true);
-				_keyboardView.BuildKeyboard(_currentLanguage, _sharedFont, OnLetterPressed, OnBackspacePressed, OnSubmitGuess, _roundedSprite, includeSpaceKey: true);
+				_keyboardView.BuildKeyboard(_currentLanguage, _sharedFont, OnLetterPressed, OnBackspacePressed, OnSubmitGuess, _roundedSprite, includeSpaceKey: true, includeEnterKey: false);
 			}
 			CloseDictionaryModal();
 			_statusSequence?.Kill();
@@ -691,7 +773,7 @@ namespace Queens.MiddleWord.Controller
 
 		private void SaveActiveSession()
 		{
-			if (_isDailyMode || _isGameOver || _guessCount < 1) return;
+			if (_isGameOver || _guessCount < 1) return;
 
 			float delta = _gameStartTime > 0f ? Mathf.Max(0f, Time.realtimeSinceStartup - _gameStartTime) : 0f;
 			_accumulatedElapsed += delta;
@@ -700,8 +782,9 @@ namespace Queens.MiddleWord.Controller
 			StatsSaveService.AddPlayTime(delta);
 			StatsSaveService.Save();
 
-			ActiveMiddleWordSession s = SessionSaveService.GetMiddleWordSession(_currentLanguage);
+			ActiveMiddleWordSession s = SessionSaveService.GetMiddleWordSession(_currentLanguage, _isDailyMode);
 			s.hasActiveGame = true;
+			s.dateKey = _isDailyMode ? _dailyDateKey : string.Empty;
 			s.language = _currentLanguage;
 			s.targetWord = ActiveBank.GetWordAt(_targetIndex);
 			s.initialDistance = _initialDistance;
@@ -817,8 +900,12 @@ namespace Queens.MiddleWord.Controller
 			_gameStartTime = 0f;
 			if (_isDailyMode)
 			{
-				string summary = won ? $"{_guessCount}/{MaxGuesses} — {targetWord}" : $"X/{MaxGuesses} — {targetWord}";
-				DailySaveService.SaveResult(_dailyDateKey, _dailyModeKey, won, targetWord, summary);
+				SessionSaveService.ClearMiddleWordSession(_currentLanguage, isDaily: true);
+				string summary = won ? $"{_guessCount}/{MaxGuesses}" : $"X/{MaxGuesses}";
+				List<string> details = new List<string>(_beforeWords.Count + _afterWords.Count);
+				for (int i = 0; i < _beforeWords.Count; i++) details.Add("B:" + _beforeWords[i]);
+				for (int i = 0; i < _afterWords.Count; i++) details.Add("A:" + _afterWords[i]);
+				DailySaveService.SaveResult(_dailyDateKey, _dailyModeKey, won, targetWord, summary, details);
 			}
 			else
 			{

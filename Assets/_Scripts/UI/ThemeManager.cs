@@ -226,7 +226,94 @@ namespace Queens.UI
 			StatsSaveService.Save();
 		}
 
-		private static readonly Dictionary<string, Sprite> BgSpriteCache = new Dictionary<string, Sprite>();
+		public static readonly QueensPalette[] PatchesPalettes =
+		{
+			new QueensPalette("vivid", "Canlı", "Vivid", new[]
+			{
+				new Color(1.00f, 0.78f, 0.18f, 1f), // Parlak Altın
+				new Color(0.16f, 0.70f, 1.00f, 1f), // Canlı Gök Mavisi
+				new Color(1.00f, 0.48f, 0.14f, 1f), // Canlı Turuncu
+				new Color(0.16f, 0.84f, 0.50f, 1f), // Parlak Zümrüt
+				new Color(0.68f, 0.42f, 1.00f, 1f), // Canlı Mor
+				new Color(1.00f, 0.28f, 0.36f, 1f), // Parlak Mercan
+				new Color(0.98f, 0.28f, 0.76f, 1f), // Parlak Fuşya
+				new Color(0.18f, 0.82f, 0.84f, 1f), // Parlak Turkuaz
+				new Color(0.62f, 0.88f, 0.22f, 1f), // Lime Yeşil
+				new Color(0.32f, 0.54f, 1.00f, 1f)  // Kobalt Mavi
+			}),
+			new QueensPalette("pastel", "Sıcak Pastel", "Warm Pastel", new[]
+			{
+				new Color(1.00f, 0.68f, 0.58f, 1f), // Canlı Şeftali
+				new Color(0.56f, 0.94f, 0.76f, 1f), // Canlı Nane
+				new Color(1.00f, 0.88f, 0.48f, 1f), // Parlak Tereyağı
+				new Color(0.80f, 0.68f, 1.00f, 1f), // Canlı Leylak
+				new Color(0.54f, 0.84f, 1.00f, 1f), // Parlak Bebek Mavisi
+				new Color(1.00f, 0.62f, 0.78f, 1f), // Canlı Gül
+				new Color(0.74f, 0.94f, 0.52f, 1f), // Canlı Fıstık
+				new Color(1.00f, 0.76f, 0.42f, 1f), // Parlak Kayısı
+				new Color(0.54f, 0.94f, 0.92f, 1f), // Parlak Buz Turkuaz
+				new Color(0.94f, 0.76f, 0.62f, 1f)  // Sıcak Krem
+			}),
+			new QueensPalette("autumn", "Sonbahar", "Autumn", new[]
+			{
+				new Color(0.94f, 0.38f, 0.24f, 1f), // Parlak Kiremit
+				new Color(0.24f, 0.74f, 0.52f, 1f), // Canlı Çam
+				new Color(0.98f, 0.72f, 0.16f, 1f), // Parlak Safran
+				new Color(0.72f, 0.38f, 0.82f, 1f), // Canlı Mürdüm
+				new Color(0.26f, 0.60f, 0.88f, 1f), // Canlı Deniz
+				new Color(0.94f, 0.34f, 0.54f, 1f), // Parlak Nar
+				new Color(0.68f, 0.80f, 0.24f, 1f), // Canlı Zeytin
+				new Color(0.92f, 0.54f, 0.24f, 1f), // Parlak Tarçın
+				new Color(0.22f, 0.76f, 0.78f, 1f), // Parlak Teal
+				new Color(0.84f, 0.26f, 0.40f, 1f)  // Parlak Bordo
+			}),
+			new QueensPalette("jewel", "Mücevher", "Jewel", new[]
+			{
+				new Color(0.94f, 0.24f, 0.36f, 1f), // Parlak Yakut
+				new Color(0.16f, 0.78f, 0.52f, 1f), // Parlak Zümrüt
+				new Color(0.98f, 0.70f, 0.14f, 1f), // Parlak Kehribar
+				new Color(0.58f, 0.32f, 0.94f, 1f), // Parlak Ametist
+				new Color(0.22f, 0.56f, 0.98f, 1f), // Parlak Safir
+				new Color(0.94f, 0.26f, 0.70f, 1f), // Parlak Fuşya
+				new Color(0.14f, 0.80f, 0.84f, 1f), // Parlak Turkuaz
+				new Color(0.96f, 0.44f, 0.16f, 1f), // Parlak Bakır
+				new Color(0.46f, 0.84f, 0.26f, 1f), // Parlak Yeşim
+				new Color(0.84f, 0.24f, 0.54f, 1f)  // Parlak Şarap
+			})
+		};
+
+		public static QueensPalette CurrentPatchesPalette
+		{
+			get
+			{
+				string id = StatsSaveService.Data.selectedPatchesPaletteId;
+				for (int i = 0; i < PatchesPalettes.Length; i++)
+				{
+					if (PatchesPalettes[i].Id == id) return PatchesPalettes[i];
+				}
+				return PatchesPalettes[0];
+			}
+		}
+
+		public static void CyclePatchesPalette()
+		{
+			string currentId = CurrentPatchesPalette.Id;
+			int idx = 0;
+			for (int i = 0; i < PatchesPalettes.Length; i++)
+			{
+				if (PatchesPalettes[i].Id == currentId)
+				{
+					idx = (i + 1) % PatchesPalettes.Length;
+					break;
+				}
+			}
+			StatsSaveService.Data.selectedPatchesPaletteId = PatchesPalettes[idx].Id;
+			StatsSaveService.Save();
+		}
+
+		private static string _activeBgId;
+		private static Texture2D _activeBgTexture;
+		private static Sprite _activeBgSprite;
 
 		public static ThemePalette CurrentTheme
 		{
@@ -315,7 +402,7 @@ namespace Queens.UI
 
 			if (canvasRoot == null) return;
 
-			// 3. Üst / Alt Bar Arka Planları
+			// 3. Üst / Alt Bar Arka Planları ve Paneller / Kartlar
 			Image[] allImages = canvasRoot.GetComponentsInChildren<Image>(true);
 			foreach (Image img in allImages)
 			{
@@ -324,6 +411,31 @@ namespace Queens.UI
 				{
 					img.color = theme.BarBg;
 				}
+				else if (n == "QueensHintBox" || n == "StatsScroll" || n == "DailyScroll")
+				{
+					RoundedSpriteProvider.Apply(img, theme.BarBg, 16);
+					Outline ol = img.GetComponent<Outline>();
+					if (ol != null) ol.effectColor = theme.ButtonBorder;
+					if (n == "QueensHintBox")
+					{
+						TextMeshProUGUI ht = img.GetComponentInChildren<TextMeshProUGUI>(true);
+						if (ht != null) ht.color = theme.ButtonText;
+					}
+				}
+				else if (n == "VictoryTitleCard")
+				{
+					RoundedSpriteProvider.Apply(img, theme.BarBg, 22);
+					Outline ol = img.GetComponent<Outline>();
+					if (ol != null) ol.effectColor = theme.ButtonBorder;
+				}
+				else if (n == "VictoryFullBleed")
+				{
+					img.color = theme.BackdropOverlay;
+				}
+				else if (n == "QueensHintDismissOverlay" || n == "PatchesHintDismissOverlay")
+				{
+					img.color = Color.clear;
+				}
 			}
 
 			// 4. Tüm Tema Uyumlu Butonlar (Wordle sanal klavye tuşları ve Queens hücreleri hariç)
@@ -331,7 +443,7 @@ namespace Queens.UI
 			foreach (Button btn in buttons)
 			{
 				string n = btn.gameObject.name;
-				if (n.StartsWith("Key_") || n == "StatusToast" || n == "DictionaryModal" || n == "MiddleDictModal")
+				if (n.StartsWith("Key_") || n == "StatusToast" || n == "DictionaryModal" || n == "MiddleDictModal" || n == "QueensHintBox" || n == "DailyResultModal" || n == "QueensHintDismissOverlay" || n == "PatchesHintDismissOverlay" || n == "HowToPlayModal")
 					continue;
 				if (btn.GetComponent<Queens.View.CellView>() != null)
 					continue;
@@ -340,14 +452,18 @@ namespace Queens.UI
 			}
 
 			// 5. Başlıklar
-			string[] titleNames = { "HubTitle", "StatsTitle", "SettingsTitle", "Title" };
-			foreach (string tName in titleNames)
+			string[] titleNames = { "HubTitle", "StatsTitle", "SettingsTitle", "DailyTitle", "Title", "WordleTitle" };
+			TextMeshProUGUI[] tmps = canvasRoot.GetComponentsInChildren<TextMeshProUGUI>(true);
+			foreach (var tmp in tmps)
 			{
-				TextMeshProUGUI[] tmps = canvasRoot.GetComponentsInChildren<TextMeshProUGUI>(true);
-				foreach (var tmp in tmps)
+				string tn = tmp.gameObject.name;
+				for (int i = 0; i < titleNames.Length; i++)
 				{
-					if (tmp.gameObject.name == tName)
+					if (tn == titleNames[i])
+					{
 						tmp.color = theme.AccentText;
+						break;
+					}
 				}
 			}
 		}
@@ -381,15 +497,27 @@ namespace Queens.UI
 
 		private static Sprite LoadBackgroundSprite(BackgroundOption bg)
 		{
-			if (BgSpriteCache.TryGetValue(bg.Id, out Sprite cached) && cached != null)
-				return cached;
+			if (_activeBgId == bg.Id && _activeBgSprite != null)
+				return _activeBgSprite;
+
+			if (_activeBgSprite != null)
+			{
+				UnityEngine.Object.Destroy(_activeBgSprite);
+				_activeBgSprite = null;
+			}
+			if (_activeBgTexture != null)
+			{
+				Resources.UnloadAsset(_activeBgTexture);
+				_activeBgTexture = null;
+			}
 
 			Texture2D tex = Resources.Load<Texture2D>(bg.ResourcePath);
 			if (tex == null) return null;
 
-			Sprite sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
-			BgSpriteCache[bg.Id] = sp;
-			return sp;
+			_activeBgId = bg.Id;
+			_activeBgTexture = tex;
+			_activeBgSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+			return _activeBgSprite;
 		}
 	}
 }

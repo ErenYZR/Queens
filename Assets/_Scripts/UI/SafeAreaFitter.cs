@@ -14,6 +14,7 @@ namespace Queens.UI
 		private Rect _lastSafeArea = Rect.zero;
 		private int _lastScreenWidth;
 		private int _lastScreenHeight;
+		private float _nextPollTime;
 
 		private void Awake()
 		{
@@ -28,9 +29,21 @@ namespace Queens.UI
 			ApplySafeArea();
 		}
 
+		private void OnRectTransformDimensionsChange()
+		{
+			if (_rectTransform != null)
+				CheckAndApplySafeArea();
+		}
+
 		private void Update()
 		{
-			// Ekran döndürülürse veya katlanabilir telefonda boyut değişirse yeniden hesapla
+			if (Time.unscaledTime < _nextPollTime) return;
+			_nextPollTime = Time.unscaledTime + 0.25f;
+			CheckAndApplySafeArea();
+		}
+
+		private void CheckAndApplySafeArea()
+		{
 			if (_lastSafeArea != Screen.safeArea ||
 				_lastScreenWidth != Screen.width ||
 				_lastScreenHeight != Screen.height)

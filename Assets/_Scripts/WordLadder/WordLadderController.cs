@@ -29,6 +29,7 @@ namespace Queens.WordLadder.Controller
 
 		private WordLadderPuzzle _currentPuzzle;
 		private readonly List<string> _steps = new List<string>();
+		private List<string> _preResetSteps;
 		private string _currentInput = string.Empty;
 		private bool _isGameOver;
 		private bool _isBuilt;
@@ -48,6 +49,8 @@ namespace Queens.WordLadder.Controller
 		private CanvasGroup _statusGroup;
 		private Button _statusButton;
 		private GameObject _newGameButtonObj;
+		private GameObject _bestRouteButtonObj;
+		private TextMeshProUGUI _bestRouteButtonText;
 		private GameObject _dailyShareButtonObj;
 		private TextMeshProUGUI _dailyShareButtonText;
 		private string _lastShareText;
@@ -56,6 +59,7 @@ namespace Queens.WordLadder.Controller
 
 		private bool _isDailyMode;
 		private bool _usedHint;
+		private bool _showingBestRoute;
 		private string _dailyDateKey;
 		private string _dailyModeKey;
 
@@ -99,6 +103,37 @@ namespace Queens.WordLadder.Controller
 				Keyboard.current.onTextInput -= HandlePhysicalTextInput;
 		}
 
+		private void OnApplicationPause(bool pauseStatus)
+		{
+			HandleBackgroundState(pauseStatus);
+		}
+
+		private void OnApplicationFocus(bool hasFocus)
+		{
+			HandleBackgroundState(!hasFocus);
+		}
+
+		private void HandleBackgroundState(bool paused)
+		{
+			if (!_isBuilt || _isGameOver || !gameObject.activeInHierarchy) return;
+			if (paused)
+			{
+				SaveActiveSession();
+				if (_gameStartTime > 0f)
+				{
+					StatsSaveService.AddPlayTime(Mathf.Max(0f, Time.realtimeSinceStartup - _gameStartTime));
+					StatsSaveService.Save();
+					_gameStartTime = 0f;
+				}
+			}
+			else
+			{
+				_gameStartTime = Time.realtimeSinceStartup;
+			}
+		}
+
+		private void OnApplicationQuit() => SaveActiveSession();
+
 		private void Update()
 		{
 			if (!_isBuilt || _isGameOver || Keyboard.current == null) return;
@@ -122,6 +157,15 @@ namespace Queens.WordLadder.Controller
 			gameObject.SetActive(true);
 			EnsureBuilt();
 			if (_langButtonObj != null) _langButtonObj.SetActive(true);
+
+			ActiveWordLadderSession saved = SessionSaveService.GetWordLadderSession(language, isDaily: false);
+			if (saved.hasActiveGame && saved.steps != null && saved.steps.Count > 1 &&
+				!string.IsNullOrEmpty(saved.startWord) && !string.IsNullOrEmpty(saved.targetWord))
+			{
+				RestoreFromSession(saved);
+				return;
+			}
+
 			StartNewGame(language);
 		}
 
@@ -133,11 +177,104 @@ namespace Queens.WordLadder.Controller
 			gameObject.SetActive(true);
 			EnsureBuilt();
 			if (_langButtonObj != null) _langButtonObj.SetActive(false);
+
+			DailyPuzzleResult completed = DailySaveService.GetResult(dateKey, _dailyModeKey);
+			if (completed != null && completed.completed && completed.detailLines != null && completed.detailLines.Count > 1)
+			{
+				ShowCompletedDailyWordLadder(language, completed, seed);
+				return;
+			}
+
+			ActiveWordLadderSession saved = SessionSaveService.GetWordLadderSession(language, isDaily: true);
+			if (saved.hasActiveGame && saved.dateKey == dateKey && saved.steps != null && saved.steps.Count > 1)
+			{
+				RestoreFromSession(saved, seed);
+				return;
+			}
+
 			StartNewGame(language, seed);
+		}
+
+		private void RestoreFromSession(ActiveWordLadderSession saved, int? deterministicSeed = null)
+		{
+			StartNewGame(saved.language, deterministicSeed);
+			if (saved.steps != null && saved.steps.Count > 1)
+			{
+				_steps.Clear();
+				_steps.AddRange(saved.steps);
+				ClearStepsKeepingInput();
+				for (int i = 1; i < _steps.Count; i++)
+					CreateStepCard(_steps[i - 1], _steps[i], i);
+			}
+			_usedHint = saved.usedHint;
+			UpdateStepCountText();
+		}
+
+		private void SaveActiveSession()
+		{
+			if (!_isBuilt || _isGameOver || _steps.Count <= 1) return;
+			ActiveWordLadderSession s = SessionSaveService.GetWordLadderSession(_currentLanguage, _isDailyMode);
+			s.hasActiveGame = true;
+			s.dateKey = _isDailyMode ? _dailyDateKey : string.Empty;
+			s.language = _currentLanguage;
+			s.startWord = _currentPuzzle.StartWord;
+			s.targetWord = _currentPuzzle.TargetWord;
+			s.steps = new List<string>(_steps);
+			s.usedHint = _usedHint;
+			SessionSaveService.Save();
+		}
+
+		private void ShowCompletedDailyWordLadder(WordleLanguage language, DailyPuzzleResult res, int seed)
+		{
+			StartNewGame(language, seed);
+			_steps.Clear();
+			_steps.AddRange(res.detailLines);
+			for (int i = 1; i < _steps.Count; i++)
+				CreateStepCard(_steps[i - 1], _steps[i], i);
+
+			_isGameOver = true;
+			_usedHint = res.usedHint;
+			UpdateStepCountText();
+			if (_inputRowRect != null) _inputRowRect.gameObject.SetActive(false);
+			if (_keyboardView != null) _keyboardView.gameObject.SetActive(false);
+			if (_newGameButtonObj != null) _newGameButtonObj.SetActive(false);
+
+			int stepCount = Mathf.Max(1, _steps.Count - 1);
+			if (_bestRouteButtonObj != null)
+			{
+				bool canShowRoute = _currentPuzzle.ShortestPath != null && _currentPuzzle.ShortestPath.Count > 1;
+				if (_bestRouteButtonText != null)
+					_bestRouteButtonText.text = ThemeManager.IsTurkish ? "En Kısa Rota" : "Best Route";
+				_bestRouteButtonObj.SetActive(canShowRoute);
+			}
+			if (_dailyShareButtonObj != null)
+			{
+				bool tr = ThemeManager.IsTurkish;
+				string modeTitle = _currentLanguage == WordleLanguage.TR
+					? (tr ? "Günlük Merdiven (TR)" : "Daily Word Ladder (TR)")
+					: (tr ? "Günlük Merdiven (EN)" : "Daily Word Ladder (EN)");
+				_lastShareText = DailySaveService.BuildShareText(_dailyDateKey, modeTitle, res.won, res.scoreSummary, _usedHint, tr);
+				if (_dailyShareButtonText != null) _dailyShareButtonText.text = tr ? "Paylaş" : "Share";
+				_dailyShareButtonObj.SetActive(true);
+			}
+			if (_statusText != null && _statusGroup != null)
+			{
+				int best = _currentPuzzle.ShortestPath != null ? Mathf.Max(1, _currentPuzzle.ShortestPath.Count - 1) : 3;
+				_statusText.text = res.won
+					? (ThemeManager.IsTurkish
+						? $"TEBRİKLER! {stepCount} adımda (En kısa: {best}) — Anlamı için tıkla"
+						: $"SOLVED in {stepCount} steps! (Best: {best}) — Tap for meaning")
+					: (ThemeManager.IsTurkish
+						? $"Hedef: {_currentPuzzle.TargetWord} — Anlamı için tıkla"
+						: $"Target: {_currentPuzzle.TargetWord} — Tap for meaning");
+				_statusGroup.alpha = 1f;
+				if (_statusButton != null) _statusButton.interactable = true;
+			}
 		}
 
 		public void CloseWordLadder()
 		{
+			SaveActiveSession();
 			if (_isBuilt && !_isGameOver && _gameStartTime > 0f)
 			{
 				StatsSaveService.AddPlayTime(Mathf.Max(0f, Time.realtimeSinceStartup - _gameStartTime));
@@ -157,28 +294,11 @@ namespace Queens.WordLadder.Controller
 
 			_roundedSprite = RoundedSpriteProvider.Get(18);
 
-			Font modernFont = Resources.Load<Font>("Fonts/ModernUI-Bold");
-			if (modernFont != null)
-			{
-				_sharedFont = TMP_FontAsset.CreateFontAsset(modernFont);
-				if (_sharedFont != null)
-				{
-					_sharedFont.TryAddCharacters("ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZabcçdefgğhıijklmnoöprsştuüvyz0123456789.,:/-!?()→ ");
-					if (TMP_Settings.defaultFontAsset != null)
-					{
-						_sharedFont.fallbackFontAssetTable ??= new List<TMP_FontAsset>();
-						_sharedFont.fallbackFontAssetTable.Add(TMP_Settings.defaultFontAsset);
-					}
-				}
-			}
-
-			if (_sharedFont == null)
-			{
-				var existingTmp = FindFirstObjectByType<TextMeshProUGUI>(FindObjectsInactive.Include);
-				if (existingTmp != null) _sharedFont = existingTmp.font;
-			}
+			var existingTmp = FindAnyObjectByType<TextMeshProUGUI>(FindObjectsInactive.Include);
+			_sharedFont = WordGameUIHelper.GetSharedBoldFont(existingTmp != null ? existingTmp.font : null);
 
 			BuildUI();
+			ThemeManager.ApplyToScene(transform.parent, null);
 		}
 
 		private void BuildUI()
@@ -229,6 +349,7 @@ namespace Queens.WordLadder.Controller
 			_titleText.fontStyle = FontStyles.Bold;
 			_titleText.alignment = TextAlignmentOptions.Center;
 			_titleText.color = new Color(0.95f, 0.80f, 0.48f, 1f);
+			_titleText.raycastTarget = false;
 
 			GameObject cntObj = new GameObject("StepCount", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
 			cntObj.transform.SetParent(topBar.transform, false);
@@ -242,11 +363,17 @@ namespace Queens.WordLadder.Controller
 			_stepCountText.fontSize = 22f;
 			_stepCountText.alignment = TextAlignmentOptions.Center;
 			_stepCountText.color = new Color(0.88f, 0.86f, 0.82f, 1f);
+			_stepCountText.raycastTarget = false;
 
-			_langButtonObj = CreateButton(topBar.transform, "LangBtn", "TR", new Vector2(1f, 0.5f), new Vector2(-196f, 0f), new Vector2(96f, 96f), ToggleLanguage);
+			_langButtonObj = CreateButton(topBar.transform, "LangBtn", "TR", new Vector2(1f, 0.5f), new Vector2(-280f, 0f), new Vector2(92f, 96f), ToggleLanguage);
 			_langButtonText = _langButtonObj.GetComponentInChildren<TextMeshProUGUI>();
 
-			CreateButton(topBar.transform, "InGameSettingsBtn", "Ayar", new Vector2(1f, 0.5f), new Vector2(-80f, 0f), new Vector2(108f, 96f), () => OnSettingsRequested?.Invoke());
+			CreateButton(topBar.transform, "HowToBtn", "?", new Vector2(1f, 0.5f), new Vector2(-178f, 0f), new Vector2(88f, 96f), () =>
+			{
+				WordGameUIHelper.ShowHowToPlay(transform, GameHowToType.WordLadder, _sharedFont);
+			});
+
+			CreateButton(topBar.transform, "InGameSettingsBtn", "Ayar", new Vector2(1f, 0.5f), new Vector2(-76f, 0f), new Vector2(104f, 96f), () => OnSettingsRequested?.Invoke());
 
 			// 2. Bildirim Toast
 			GameObject statusObj = new GameObject("StatusToast", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(CanvasGroup), typeof(Button));
@@ -322,17 +449,21 @@ namespace Queens.WordLadder.Controller
 			GameObject kbObj = new GameObject("LadderVirtualKeyboard", typeof(RectTransform), typeof(WordleKeyboardView));
 			kbObj.transform.SetParent(transform, false);
 			RectTransform kbRect = kbObj.GetComponent<RectTransform>();
-			kbRect.anchorMin = new Vector2(0.02f, 0.015f);
-			kbRect.anchorMax = new Vector2(0.98f, 0.295f);
+			kbRect.anchorMin = new Vector2(0.015f, 0.06f);
+			kbRect.anchorMax = new Vector2(0.985f, 0.335f);
 			kbRect.offsetMin = Vector2.zero;
 			kbRect.offsetMax = Vector2.zero;
 			_keyboardView = kbObj.GetComponent<WordleKeyboardView>();
 
-			// 8. Oyun Sonu Yeni Merdiven Butonu
-			_newGameButtonObj = CreateButton(transform, "NewLadderBtn", "Yeni Merdiven / New Ladder", new Vector2(0.5f, 0.15f), Vector2.zero, new Vector2(520f, 94f), () => StartNewGame(_currentLanguage));
+			// 8. Oyun Sonu Yeni Merdiven, En Kısa Rota ve Paylaş Butonları
+			_bestRouteButtonObj = CreateButton(transform, "BestRouteLadderBtn", "En Kısa Rota", new Vector2(0.5f, 0.255f), Vector2.zero, new Vector2(460f, 84f), ToggleRouteView);
+			_bestRouteButtonText = _bestRouteButtonObj.GetComponentInChildren<TextMeshProUGUI>();
+			_bestRouteButtonObj.SetActive(false);
+
+			_newGameButtonObj = CreateButton(transform, "NewLadderBtn", "Yeni Merdiven / New Ladder", new Vector2(0.5f, 0.145f), Vector2.zero, new Vector2(520f, 94f), () => StartNewGame(_currentLanguage));
 			_newGameButtonObj.SetActive(false);
 
-			_dailyShareButtonObj = CreateButton(transform, "DailyShareLadderBtn", "Paylaş / Share", new Vector2(0.5f, 0.15f), Vector2.zero, new Vector2(420f, 94f), () =>
+			_dailyShareButtonObj = CreateButton(transform, "DailyShareLadderBtn", "Paylaş / Share", new Vector2(0.5f, 0.145f), Vector2.zero, new Vector2(420f, 94f), () =>
 			{
 				if (!string.IsNullOrEmpty(_lastShareText))
 				{
@@ -448,35 +579,34 @@ namespace Queens.WordLadder.Controller
 				_inputTileTexts[i] = tmp;
 			}
 
-			// İpucu / Geri Al / Onayla Butonları (alttaki hedef kelimenin altında, klavyenin hemen üstünde)
-			GameObject actRow = new GameObject("LadderActions", typeof(RectTransform));
+			// İpucu / Geri Al / Sıfırla / Onayla Butonları (alttaki hedef kelimenin altında, klavyenin hemen üstünde)
+			GameObject actRow = new GameObject("LadderActions", typeof(RectTransform), typeof(HorizontalLayoutGroup));
 			actRow.transform.SetParent(transform, false);
 			RectTransform actRect = actRow.GetComponent<RectTransform>();
-			actRect.anchorMin = new Vector2(0.08f, 0.315f);
-			actRect.anchorMax = new Vector2(0.92f, 0.388f);
+			actRect.anchorMin = new Vector2(0.05f, 0.315f);
+			actRect.anchorMax = new Vector2(0.95f, 0.388f);
 			actRect.offsetMin = Vector2.zero;
 			actRect.offsetMax = Vector2.zero;
 
-			GameObject hintBtn = CreateButton(actRow.transform, "HintBtn", ThemeManager.IsTurkish ? "İpucu" : "Hint", Vector2.zero, Vector2.zero, Vector2.zero, UseHint);
-			RectTransform hRect = hintBtn.GetComponent<RectTransform>();
-			hRect.anchorMin = new Vector2(0f, 0.04f);
-			hRect.anchorMax = new Vector2(0.30f, 0.96f);
-			hRect.offsetMin = Vector2.zero;
-			hRect.offsetMax = Vector2.zero;
+			HorizontalLayoutGroup actHlg = actRow.GetComponent<HorizontalLayoutGroup>();
+			actHlg.spacing = 12f;
+			actHlg.childAlignment = TextAnchor.MiddleCenter;
+			actHlg.childControlWidth = true;
+			actHlg.childControlHeight = true;
+			actHlg.childForceExpandWidth = true;
+			actHlg.childForceExpandHeight = true;
 
-			GameObject undoBtn = CreateButton(actRow.transform, "UndoBtn", ThemeManager.IsTurkish ? "Geri Al" : "Undo", Vector2.zero, Vector2.zero, Vector2.zero, UndoLastStep);
-			RectTransform uRect = undoBtn.GetComponent<RectTransform>();
-			uRect.anchorMin = new Vector2(0.33f, 0.04f);
-			uRect.anchorMax = new Vector2(0.63f, 0.96f);
-			uRect.offsetMin = Vector2.zero;
-			uRect.offsetMax = Vector2.zero;
+			CreateButton(actRow.transform, "HintBtn", ThemeManager.IsTurkish ? "İpucu" : "Hint", Vector2.zero, Vector2.zero, Vector2.zero, UseHint);
+			CreateButton(actRow.transform, "UndoBtn", ThemeManager.IsTurkish ? "Geri Al" : "Undo", Vector2.zero, Vector2.zero, Vector2.zero, UndoLastStep);
+			CreateButton(actRow.transform, "ResetLadderBtn", ThemeManager.IsTurkish ? "Sıfırla" : "Reset", Vector2.zero, Vector2.zero, Vector2.zero, ResetLadder);
+			CreateButton(actRow.transform, "SubmitBtn", ThemeManager.IsTurkish ? "ONAYLA" : "SUBMIT", Vector2.zero, Vector2.zero, Vector2.zero, OnSubmitStep);
 
-			GameObject okBtn = CreateButton(actRow.transform, "SubmitBtn", ThemeManager.IsTurkish ? "ONAYLA" : "SUBMIT", Vector2.zero, Vector2.zero, Vector2.zero, OnSubmitStep);
-			RectTransform okRect = okBtn.GetComponent<RectTransform>();
-			okRect.anchorMin = new Vector2(0.66f, 0.04f);
-			okRect.anchorMax = new Vector2(1f, 0.96f);
-			okRect.offsetMin = Vector2.zero;
-			okRect.offsetMax = Vector2.zero;
+			foreach (TextMeshProUGUI btnTmp in actRow.GetComponentsInChildren<TextMeshProUGUI>(true))
+			{
+				btnTmp.enableAutoSizing = true;
+				btnTmp.fontSizeMin = 18f;
+				btnTmp.fontSizeMax = 28f;
+			}
 		}
 
 		private void ToggleLanguage()
@@ -491,10 +621,12 @@ namespace Queens.WordLadder.Controller
 				? ActiveBank.CreateDeterministicPuzzle(deterministicSeed.Value)
 				: ActiveBank.CreatePuzzle();
 			_steps.Clear();
+			_preResetSteps = null;
 			_steps.Add(_currentPuzzle.StartWord);
 			_currentInput = string.Empty;
 			_isGameOver = false;
 			_usedHint = false;
+			_showingBestRoute = false;
 			_gameStartTime = Time.realtimeSinceStartup;
 
 			if (_titleText != null) _titleText.text = ThemeManager.IsTurkish ? $"KELİME MERDİVENİ ({_currentLanguage})" : $"WORD LADDER ({_currentLanguage})";
@@ -506,11 +638,12 @@ namespace Queens.WordLadder.Controller
 			UpdateStepCountText();
 
 			if (_newGameButtonObj != null) _newGameButtonObj.SetActive(false);
+			if (_bestRouteButtonObj != null) _bestRouteButtonObj.SetActive(false);
 			if (_dailyShareButtonObj != null) _dailyShareButtonObj.SetActive(false);
 			if (_keyboardView != null)
 			{
 				_keyboardView.gameObject.SetActive(true);
-				_keyboardView.BuildKeyboard(_currentLanguage, _sharedFont, OnLetterPressed, OnBackspacePressed, OnSubmitStep, _roundedSprite);
+				_keyboardView.BuildKeyboard(_currentLanguage, _sharedFont, OnLetterPressed, OnBackspacePressed, OnSubmitStep, _roundedSprite, includeEnterKey: false);
 			}
 
 			RefreshInputDisplay();
@@ -564,7 +697,24 @@ namespace Queens.WordLadder.Controller
 
 		private void UndoLastStep()
 		{
-			if (_isGameOver || _steps.Count <= 1) return;
+			if (_isGameOver) return;
+
+			if (_steps.Count <= 1)
+			{
+				if (_preResetSteps != null && _preResetSteps.Count > 1)
+				{
+					_steps.Clear();
+					_steps.AddRange(_preResetSteps);
+					_preResetSteps = null;
+					ClearStepsKeepingInput();
+					for (int i = 1; i < _steps.Count; i++)
+						CreateStepCard(_steps[i - 1], _steps[i], i);
+					if (_inputRowRect != null) _inputRowRect.SetAsLastSibling();
+					UpdateStepCountText();
+				}
+				return;
+			}
+
 			_steps.RemoveAt(_steps.Count - 1);
 			for (int i = _stepsContent.childCount - 1; i >= 0; i--)
 			{
@@ -577,6 +727,61 @@ namespace Queens.WordLadder.Controller
 			}
 			if (_inputRowRect != null) _inputRowRect.SetAsLastSibling();
 			UpdateStepCountText();
+		}
+
+		private void ResetLadder()
+		{
+			if (_isGameOver || _currentPuzzle.StartWord == null || _steps.Count <= 1) return;
+			_preResetSteps = new List<string>(_steps);
+			_steps.Clear();
+			_steps.Add(_currentPuzzle.StartWord);
+			_currentInput = string.Empty;
+			ClearStepsKeepingInput();
+			RefreshInputDisplay();
+			UpdateStepCountText();
+			if (_inputRowRect != null) _inputRowRect.SetAsLastSibling();
+		}
+
+		private void ToggleRouteView()
+		{
+			var path = _currentPuzzle.ShortestPath;
+			if (path == null || path.Count < 2) return;
+
+			if (!_showingBestRoute)
+			{
+				ClearStepsKeepingInput();
+				for (int i = 1; i < path.Count; i++)
+					CreateStepCard(path[i - 1], path[i], i);
+
+				_showingBestRoute = true;
+				if (_bestRouteButtonText != null)
+					_bestRouteButtonText.text = ThemeManager.IsTurkish ? "Çözümüne Dön" : "My Solution";
+				if (_statusText != null)
+				{
+					string route = string.Join(" → ", path);
+					_statusText.text = ThemeManager.IsTurkish
+						? $"En kısa rota ({path.Count - 1} adım): {route}"
+						: $"Best route ({path.Count - 1} steps): {route}";
+				}
+			}
+			else
+			{
+				ClearStepsKeepingInput();
+				for (int i = 1; i < _steps.Count; i++)
+					CreateStepCard(_steps[i - 1], _steps[i], i);
+
+				_showingBestRoute = false;
+				if (_bestRouteButtonText != null)
+					_bestRouteButtonText.text = ThemeManager.IsTurkish ? "En Kısa Rota" : "Best Route";
+				if (_statusText != null)
+				{
+					int stepCount = Mathf.Max(1, _steps.Count - 1);
+					int best = Mathf.Max(1, path.Count - 1);
+					_statusText.text = ThemeManager.IsTurkish
+						? $"TEBRİKLER! {stepCount} adımda (En kısa: {best}) — Anlamı için tıkla"
+						: $"SOLVED in {stepCount} steps! (Best: {best}) — Tap for meaning";
+				}
+			}
 		}
 
 		private void UseHint()
@@ -646,6 +851,10 @@ namespace Queens.WordLadder.Controller
 			{
 				EndGame(won: true);
 			}
+			else
+			{
+				SaveActiveSession();
+			}
 		}
 
 		private void GiveUpLadder()
@@ -686,6 +895,7 @@ namespace Queens.WordLadder.Controller
 
 			if (_isDailyMode)
 			{
+				SessionSaveService.ClearWordLadderSession(_currentLanguage, isDaily: true);
 				string summary = won
 					? (ThemeManager.IsTurkish
 						? $"Günlük Merdiven çözüldü! ({stepCount} adım)"
@@ -693,7 +903,11 @@ namespace Queens.WordLadder.Controller
 					: (ThemeManager.IsTurkish
 						? $"Hedef: {_currentPuzzle.TargetWord}"
 						: $"Target: {_currentPuzzle.TargetWord}");
-				DailySaveService.SaveResult(_dailyDateKey, _dailyModeKey, won, _currentPuzzle.TargetWord, summary, null, _usedHint);
+				DailySaveService.SaveResult(_dailyDateKey, _dailyModeKey, won, _currentPuzzle.TargetWord, summary, _steps, _usedHint);
+			}
+			else
+			{
+				SessionSaveService.ClearWordLadderSession(_currentLanguage, isDaily: false);
 			}
 
 			if (won && _inputRowRect != null)
@@ -726,17 +940,22 @@ namespace Queens.WordLadder.Controller
 				}
 			}
 
+			if (_bestRouteButtonObj != null)
+			{
+				bool canShowRoute = won && _currentPuzzle.ShortestPath != null && _currentPuzzle.ShortestPath.Count > 1;
+				if (_bestRouteButtonText != null)
+					_bestRouteButtonText.text = ThemeManager.IsTurkish ? "En Kısa Rota" : "Best Route";
+				_bestRouteButtonObj.SetActive(canShowRoute);
+			}
+
 			_statusSequence?.Kill();
 			if (_statusText != null && _statusGroup != null)
 			{
 				int best = _currentPuzzle.ShortestPath != null ? Mathf.Max(1, _currentPuzzle.ShortestPath.Count - 1) : 3;
-				string route = _currentPuzzle.ShortestPath != null && _currentPuzzle.ShortestPath.Count > 0
-					? string.Join(" → ", _currentPuzzle.ShortestPath)
-					: string.Empty;
 				_statusText.text = won
 					? (ThemeManager.IsTurkish
-						? $"TEBRİKLER! {stepCount} adımda (En kısa: {best})\nEn kısa rota: {route}  •  Anlamı için tıkla"
-						: $"SOLVED in {stepCount} steps! (Best: {best})\nBest route: {route}  •  Tap for meaning")
+						? $"TEBRİKLER! {stepCount} adımda (En kısa: {best}) — Anlamı için tıkla"
+						: $"SOLVED in {stepCount} steps! (Best: {best}) — Tap for meaning")
 					: (ThemeManager.IsTurkish
 						? $"BİTTİ! Örnek çözüm ({best} adım) gösterildi — Anlamı için tıkla"
 						: $"GAME OVER! Best path ({best} steps) shown — Tap for meaning");

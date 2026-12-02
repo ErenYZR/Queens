@@ -20,6 +20,8 @@ namespace Queens.View
 		[SerializeField] private GameObject queenIcon;
 		[SerializeField] private GameObject crossIcon;
 
+		public Sprite QueenSprite => queenIcon != null ? queenIcon.GetComponent<Image>()?.sprite : null;
+
 		private Color _originalColor;
 
 		public void Initialize(int x, int y, Color color, Action<int, int> onDown, Action<int, int> onEnter, Action onUp)
@@ -37,6 +39,16 @@ namespace Queens.View
 
 			queenIcon.SetActive(false);
 			crossIcon.SetActive(false);
+			if (queenIcon != null)
+			{
+				var qi = queenIcon.GetComponent<Image>();
+				if (qi != null) qi.raycastTarget = false;
+			}
+			if (crossIcon != null)
+			{
+				var ci = crossIcon.GetComponent<Image>();
+				if (ci != null) ci.raycastTarget = false;
+			}
 		}
 
 		private bool _isScopeHighlighted;
@@ -117,7 +129,7 @@ namespace Queens.View
 			bgImage.rectTransform.DOKill(true);
 
 			bgImage.color = new Color(0.92f, 0.25f, 0.25f, 1f);
-			bgImage.DOColor(_originalColor, 0.75f).SetDelay(0.25f);
+			bgImage.DOColor(GetBaseDisplayColor(), 0.75f).SetDelay(0.25f);
 			bgImage.rectTransform.DOShakeAnchorPos(0.26f, 6f, 16, 90f, false, true);
 		}
 
@@ -129,7 +141,7 @@ namespace Queens.View
 				? new Color(0.25f, 0.82f, 0.45f, 1f)
 				: new Color(0.25f, 0.78f, 0.90f, 1f);
 
-			bgImage.DOColor(_originalColor, 0.9f).SetDelay(0.5f);
+			bgImage.DOColor(GetBaseDisplayColor(), 0.9f).SetDelay(0.5f);
 		}
 
 		public void PulseScopeHighlight()
@@ -153,16 +165,20 @@ namespace Queens.View
 			RefreshHighlightColor();
 		}
 
+		private Color GetBaseDisplayColor()
+		{
+			if (_isConflictHighlighted)
+				return Color.Lerp(_originalColor, new Color(0.95f, 0.22f, 0.22f, 1f), 0.72f);
+			if (_isScopeHighlighted)
+				return Color.Lerp(_originalColor, Color.white, 0.45f);
+			return _originalColor;
+		}
+
 		private void RefreshHighlightColor()
 		{
 			if (bgImage == null) return;
 			bgImage.DOKill();
-			if (_isConflictHighlighted)
-				bgImage.color = Color.Lerp(_originalColor, new Color(0.95f, 0.22f, 0.22f, 1f), 0.72f);
-			else if (_isScopeHighlighted)
-				bgImage.color = Color.Lerp(_originalColor, Color.white, 0.45f);
-			else
-				bgImage.color = _originalColor;
+			bgImage.color = GetBaseDisplayColor();
 		}
 
 		public void PlayVictoryPop(float delay)

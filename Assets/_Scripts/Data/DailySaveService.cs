@@ -13,9 +13,13 @@ namespace Queens.Data
 		public bool completed;
 		public bool won;
 		public bool usedHint;
+		public bool usedCheck;
 		public string targetWord;
 		public string scoreSummary;
 		public List<string> detailLines = new List<string>();
+		public int boardSize;
+		public int[] boardRegions;
+		public int[] boardStates;
 	}
 
 	[Serializable]
@@ -108,7 +112,18 @@ namespace Queens.Data
 			return null;
 		}
 
-		public static void SaveResult(string dateKey, string modeKey, bool won, string targetWord, string scoreSummary, List<string> details = null, bool usedHint = false)
+		public static void SaveResult(
+			string dateKey,
+			string modeKey,
+			bool won,
+			string targetWord,
+			string scoreSummary,
+			List<string> details = null,
+			bool usedHint = false,
+			bool usedCheck = false,
+			int boardSize = 0,
+			int[] boardRegions = null,
+			int[] boardStates = null)
 		{
 			DailyPuzzleResult existing = GetResult(dateKey, modeKey);
 			if (existing == null)
@@ -120,13 +135,17 @@ namespace Queens.Data
 			existing.completed = true;
 			existing.won = won;
 			existing.usedHint = usedHint;
+			existing.usedCheck = usedCheck;
 			existing.targetWord = targetWord ?? string.Empty;
 			existing.scoreSummary = scoreSummary ?? string.Empty;
 			existing.detailLines = details != null ? new List<string>(details) : new List<string>();
+			existing.boardSize = boardSize;
+			existing.boardRegions = boardRegions != null ? (int[])boardRegions.Clone() : null;
+			existing.boardStates = boardStates != null ? (int[])boardStates.Clone() : null;
 			Save();
 		}
 
-		public static string BuildShareText(string dateKey, string modeTitle, bool won, string scoreSummary, bool usedHint, bool isTurkish)
+		public static string BuildShareText(string dateKey, string modeTitle, bool won, string scoreSummary, bool usedHint, bool isTurkish, bool usedCheck = false)
 		{
 			string displayDate = dateKey;
 			if (DateTime.TryParseExact(dateKey, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out DateTime dt))
@@ -140,9 +159,12 @@ namespace Queens.Data
 			string hintText = usedHint
 				? (isTurkish ? "İpucu kullanıldı" : "Hint used")
 				: (isTurkish ? "İpucusuz" : "No hints");
+			string checkText = usedCheck
+				? (isTurkish ? " | Kontrol kullanıldı" : " | Check used")
+				: string.Empty;
 			string summaryPart = !string.IsNullOrEmpty(scoreSummary) ? $" | {scoreSummary}" : string.Empty;
 
-			return $"Puzzle Hub — {displayDate}\n{modeTitle}\n{status}{summaryPart} | {hintText}";
+			return $"Puzzle Hub — {displayDate}\n{modeTitle}\n{status}{summaryPart} | {hintText}{checkText}";
 		}
 	}
 }

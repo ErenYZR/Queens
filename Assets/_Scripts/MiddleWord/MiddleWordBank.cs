@@ -96,7 +96,7 @@ namespace Queens.MiddleWord.Model
 			LoadGeneralWords(raw.GeneralText, allSet, _commonWordSet, officialDictSet);
 
 			foreach (string txt in raw.CommonTexts)
-				LoadVerifiedInto(txt, allSet, _commonWordSet, officialDictSet);
+				LoadVerifiedInto(txt, allSet, null, officialDictSet);
 
 			foreach (string txt in raw.AllowedTexts)
 				LoadVerifiedInto(txt, allSet, null, officialDictSet);
@@ -132,13 +132,44 @@ namespace Queens.MiddleWord.Model
 			for (int i = 0; i < lines.Length; i++)
 			{
 				string w = WordleCulture.ToUpper(lines[i], _language);
-				if (w.Length >= 2 && (!hasOfficial || officialDict.Contains(w)))
+				bool allowShortCommon = _language == WordleLanguage.TR && i < 1000 && w.Length == 3 && !HasAllSameChars(w);
+				if (w.Length >= 2 && !HasAllSameChars(w) && (allowShortCommon || !hasOfficial || officialDict.Contains(w)))
 				{
 					allSet.Add(w);
-					if (commonSet != null && i < commonLimit && w.Length >= 3)
+					if (commonSet != null && i < commonLimit && w.Length >= 3 && !(_language == WordleLanguage.TR && IsLikelyInflectedTurkish(w)))
 						commonSet.Add(w);
 				}
 			}
+		}
+
+		private static bool IsLikelyInflectedTurkish(string w)
+		{
+			if (w.Length < 5) return false;
+			string[] suffixes =
+			{
+				"İYOR", "IYOR", "UYOR", "ÜYOR",
+				"DİĞİM", "DIĞIM", "DUĞUM", "DÜĞÜM",
+				"TİĞİM", "TIĞIM", "TUĞUM", "TÜĞÜM",
+				"DİĞİN", "DIĞIN", "TİĞİN", "TIĞIN",
+				"ECEĞİM", "ACAĞIM", "MİŞTİ", "MIŞTI", "MUŞTU", "MÜŞTÜ",
+				"LARIM", "LERİM", "LARIN", "LERİN",
+				"YAPAR", "EDİP", "OLUP"
+			};
+			for (int i = 0; i < suffixes.Length; i++)
+			{
+				if (w.EndsWith(suffixes[i], StringComparison.Ordinal))
+					return true;
+			}
+			return false;
+		}
+
+		private static bool HasAllSameChars(string w)
+		{
+			if (string.IsNullOrEmpty(w) || w.Length <= 1) return true;
+			char first = w[0];
+			for (int i = 1; i < w.Length; i++)
+				if (w[i] != first) return false;
+			return true;
 		}
 
 		private void LoadVerifiedInto(string text, HashSet<string> allSet, HashSet<string> commonSet, HashSet<string> officialDict)

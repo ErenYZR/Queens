@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Queens.Patches.Model;
 using Queens.Wordle.Model;
 using UnityEngine;
 
@@ -22,6 +23,7 @@ namespace Queens.Data
 	public class ActiveWordleSession
 	{
 		public bool hasActiveGame;
+		public string dateKey;
 		public WordleLanguage language;
 		public int wordLength;
 		public string targetWord;
@@ -33,6 +35,7 @@ namespace Queens.Data
 	public class ActiveMiddleWordSession
 	{
 		public bool hasActiveGame;
+		public string dateKey;
 		public WordleLanguage language;
 		public string targetWord;
 		public int initialDistance;
@@ -42,6 +45,32 @@ namespace Queens.Data
 		public List<string> beforeWords = new List<string>();
 		public List<string> afterWords = new List<string>();
 		public float elapsedSeconds;
+	}
+
+	[Serializable]
+	public class ActiveWordLadderSession
+	{
+		public bool hasActiveGame;
+		public string dateKey;
+		public WordleLanguage language;
+		public string startWord;
+		public string targetWord;
+		public List<string> steps = new List<string>();
+		public float elapsedSeconds;
+		public bool usedHint;
+	}
+
+	[Serializable]
+	public class ActivePatchesSession
+	{
+		public bool hasActiveGame;
+		public string dateKey;
+		public int boardSize;
+		public int difficulty;
+		public List<PatchesRect> placedPatches = new List<PatchesRect>();
+		public float elapsedSeconds;
+		public bool usedHint;
+		public bool usedCheck;
 	}
 
 	[Serializable]
@@ -63,8 +92,17 @@ namespace Queens.Data
 		public List<CachedQueensLevel> cachedLevels7 = new List<CachedQueensLevel>();
 		public ActiveWordleSession wordleTR = new ActiveWordleSession();
 		public ActiveWordleSession wordleEN = new ActiveWordleSession();
+		public ActiveWordleSession dailyWordleTR = new ActiveWordleSession();
+		public ActiveWordleSession dailyWordleEN = new ActiveWordleSession();
 		public ActiveMiddleWordSession middleTR = new ActiveMiddleWordSession();
 		public ActiveMiddleWordSession middleEN = new ActiveMiddleWordSession();
+		public ActiveMiddleWordSession dailyMiddleTR = new ActiveMiddleWordSession();
+		public ActiveMiddleWordSession dailyMiddleEN = new ActiveMiddleWordSession();
+		public ActiveWordLadderSession ladderTR = new ActiveWordLadderSession();
+		public ActiveWordLadderSession ladderEN = new ActiveWordLadderSession();
+		public ActiveWordLadderSession dailyLadderTR = new ActiveWordLadderSession();
+		public ActiveWordLadderSession dailyLadderEN = new ActiveWordLadderSession();
+		public ActivePatchesSession dailyPatches = new ActivePatchesSession();
 	}
 
 	/// <summary>
@@ -150,35 +188,80 @@ namespace Queens.Data
 			Save();
 		}
 
-		public static ActiveWordleSession GetWordleSession(WordleLanguage language)
+		public static ActiveWordleSession GetWordleSession(WordleLanguage language, bool isDaily = false)
 		{
+			if (isDaily)
+				return language == WordleLanguage.TR ? Data.dailyWordleTR : Data.dailyWordleEN;
 			return language == WordleLanguage.TR ? Data.wordleTR : Data.wordleEN;
 		}
 
-		public static void ClearWordleSession(WordleLanguage language)
+		public static void ClearWordleSession(WordleLanguage language, bool isDaily = false)
 		{
-			var s = GetWordleSession(language);
+			var s = GetWordleSession(language, isDaily);
 			s.hasActiveGame = false;
+			s.dateKey = string.Empty;
 			s.targetWord = string.Empty;
 			s.submittedGuesses?.Clear();
 			s.elapsedSeconds = 0f;
 			Save();
 		}
 
-		public static ActiveMiddleWordSession GetMiddleWordSession(WordleLanguage language)
+		public static ActiveMiddleWordSession GetMiddleWordSession(WordleLanguage language, bool isDaily = false)
 		{
+			if (isDaily)
+				return language == WordleLanguage.TR ? Data.dailyMiddleTR : Data.dailyMiddleEN;
 			return language == WordleLanguage.TR ? Data.middleTR : Data.middleEN;
 		}
 
-		public static void ClearMiddleWordSession(WordleLanguage language)
+		public static void ClearMiddleWordSession(WordleLanguage language, bool isDaily = false)
 		{
-			var s = GetMiddleWordSession(language);
+			var s = GetMiddleWordSession(language, isDaily);
 			s.hasActiveGame = false;
+			s.dateKey = string.Empty;
 			s.targetWord = string.Empty;
 			s.beforeWords?.Clear();
 			s.afterWords?.Clear();
 			s.guessCount = 0;
 			s.elapsedSeconds = 0f;
+			Save();
+		}
+
+		public static ActiveWordLadderSession GetWordLadderSession(WordleLanguage language, bool isDaily = false)
+		{
+			if (isDaily)
+				return language == WordleLanguage.TR ? Data.dailyLadderTR : Data.dailyLadderEN;
+			return language == WordleLanguage.TR ? Data.ladderTR : Data.ladderEN;
+		}
+
+		public static void ClearWordLadderSession(WordleLanguage language, bool isDaily = false)
+		{
+			var s = GetWordLadderSession(language, isDaily);
+			s.hasActiveGame = false;
+			s.dateKey = string.Empty;
+			s.startWord = string.Empty;
+			s.targetWord = string.Empty;
+			s.steps?.Clear();
+			s.elapsedSeconds = 0f;
+			s.usedHint = false;
+			Save();
+		}
+
+		public static ActivePatchesSession GetDailyPatchesSession()
+		{
+			if (Data.dailyPatches == null)
+				Data.dailyPatches = new ActivePatchesSession();
+			return Data.dailyPatches;
+		}
+
+		public static void ClearDailyPatchesSession()
+		{
+			var s = GetDailyPatchesSession();
+			s.hasActiveGame = false;
+			s.dateKey = string.Empty;
+			s.placedPatches?.Clear();
+			s.elapsedSeconds = 0f;
+			s.usedHint = false;
+			s.usedCheck = false;
 			Save();
 		}
 	}

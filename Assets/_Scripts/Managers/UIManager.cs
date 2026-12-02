@@ -3,11 +3,14 @@ using DG.Tweening;
 using Queens.Controller;
 using Queens.Data;
 using Queens.MiddleWord.Controller;
+using Queens.Patches.Controller;
+using Queens.Patches.Model;
 using Queens.WordLadder.Controller;
 using Queens.Wordle.Controller;
 using Queens.Wordle.Model;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.UI;
 
 namespace Queens.UI
@@ -30,6 +33,7 @@ namespace Queens.UI
 		private WordleController _wordleController;
 		private MiddleWordController _middleWordController;
 		private WordLadderController _wordLadderController;
+		private PatchesController _patchesController;
 
 		private GameObject _menuBackdrop;
 		private GameObject _homeMenuPanel;
@@ -51,15 +55,28 @@ namespace Queens.UI
 		private GameObject _queensGiveUpBtn;
 		private GameObject _queensNextAfterGiveUpBtn;
 		private TextMeshProUGUI _queensTimerText;
+		private TextMeshProUGUI _queensSubtitleText;
+		private int _lastQueensTimerSec = -1;
+		private float _lastActiveInputOrTweenTime;
 		private GameObject _queensHintBoxObj;
+		private GameObject _queensHintDismissOverlay;
 		private TextMeshProUGUI _queensHintText;
 		private Sequence _queensHintSequence;
 		private bool _settingsOpenedFromGame;
 		private TextMeshProUGUI _autoCrossBtnText;
+		private TextMeshProUGUI _vibrationBtnText;
 		private TextMeshProUGUI _themeBtnText;
 		private TextMeshProUGUI _bgBtnText;
 		private TextMeshProUGUI _queensPaletteBtnText;
+		private TextMeshProUGUI _patchesPaletteBtnText;
 		private TextMeshProUGUI _fpsBtnText;
+		private Button _queens6Btn;
+		private Button _queens7Btn;
+		private GameObject _modeSelectModal;
+		private TextMeshProUGUI _modeSelectTitle;
+		private Transform _modeSelectListRoot;
+		private GameObject _modeSelectBackBtn;
+		private System.Action _modeSelectBackAction;
 		private TextMeshProUGUI _appLangBtnText;
 		private TextMeshProUGUI _resetStatsBtnText;
 		private GameObject _resetConfirmModal;
@@ -71,7 +88,7 @@ namespace Queens.UI
 		private void OnEnable()
 		{
 			if (gameController == null)
-				gameController = FindFirstObjectByType<GameController>();
+				gameController = FindAnyObjectByType<GameController>();
 
 			if (gameController != null)
 			{
@@ -104,6 +121,13 @@ namespace Queens.UI
 				_wordLadderController.OnBackToMenuRequested += ShowGameSelectMenu;
 				_wordLadderController.OnBackToDailyMenuRequested += ShowDailyMenu;
 				_wordLadderController.OnSettingsRequested += ShowSettingsOverlayFromGame;
+			}
+
+			if (_patchesController != null)
+			{
+				_patchesController.OnBackToMenuRequested += ShowGameSelectMenu;
+				_patchesController.OnBackToDailyMenuRequested += ShowDailyMenu;
+				_patchesController.OnSettingsRequested += ShowSettingsOverlayFromGame;
 			}
 		}
 
@@ -140,6 +164,13 @@ namespace Queens.UI
 				_wordLadderController.OnBackToMenuRequested -= ShowGameSelectMenu;
 				_wordLadderController.OnBackToDailyMenuRequested -= ShowDailyMenu;
 				_wordLadderController.OnSettingsRequested -= ShowSettingsOverlayFromGame;
+			}
+
+			if (_patchesController != null)
+			{
+				_patchesController.OnBackToMenuRequested -= ShowGameSelectMenu;
+				_patchesController.OnBackToDailyMenuRequested -= ShowDailyMenu;
+				_patchesController.OnSettingsRequested -= ShowSettingsOverlayFromGame;
 			}
 		}
 
@@ -238,6 +269,17 @@ namespace Queens.UI
 			_wordLadderController.OnBackToDailyMenuRequested += ShowDailyMenu;
 			_wordLadderController.OnSettingsRequested += ShowSettingsOverlayFromGame;
 
+			// 1d. PatchesPanel oluştur
+			GameObject patchesObj = new GameObject("PatchesPanel", typeof(RectTransform), typeof(PatchesController));
+			patchesObj.transform.SetParent(canvasRoot, false);
+			StretchFull(patchesObj.GetComponent<RectTransform>());
+			patchesObj.SetActive(false);
+
+			_patchesController = patchesObj.GetComponent<PatchesController>();
+			_patchesController.OnBackToMenuRequested += ShowGameSelectMenu;
+			_patchesController.OnBackToDailyMenuRequested += ShowDailyMenu;
+			_patchesController.OnSettingsRequested += ShowSettingsOverlayFromGame;
+
 			EnsureSafeArea(mainMenuPanel);
 			EnsureSafeArea(inGamePanel);
 			EnsureSafeArea(victoryPanel);
@@ -251,21 +293,30 @@ namespace Queens.UI
 				{
 					while (levelPanel.childCount > 0)
 					{
-						levelPanel.GetChild(0).SetParent(mainMenuPanel.transform, false);
+						Transform child = levelPanel.GetChild(0);
+						child.SetParent(mainMenuPanel.transform, false);
+						Button b = child.GetComponent<Button>();
+						if (b != null)
+						{
+							if (_queens6Btn == null) _queens6Btn = b;
+							else if (_queens7Btn == null) _queens7Btn = b;
+							child.gameObject.SetActive(false);
+						}
 					}
 					levelPanel.gameObject.SetActive(false);
 				}
 			}
 
-			CreateSquareModeButton(mainMenuPanel.transform, "WordleTRButton", "WORDLE\nTR", Vector2.zero, () => OpenWordleMode(WordleLanguage.TR));
-			CreateSquareModeButton(mainMenuPanel.transform, "WordleENButton", "WORDLE\nEN", Vector2.zero, () => OpenWordleMode(WordleLanguage.EN));
-			CreateSquareModeButton(mainMenuPanel.transform, "MiddleTRButton", "MIDDLE\nTR", Vector2.zero, () => OpenMiddleWordMode(WordleLanguage.TR));
-			CreateSquareModeButton(mainMenuPanel.transform, "MiddleENButton", "MIDDLE\nEN", Vector2.zero, () => OpenMiddleWordMode(WordleLanguage.EN));
-			CreateSquareModeButton(mainMenuPanel.transform, "LadderTRButton", "MERDİVEN\nTR", Vector2.zero, () => OpenWordLadderMode(WordleLanguage.TR));
-			CreateSquareModeButton(mainMenuPanel.transform, "LadderENButton", "MERDİVEN\nEN", Vector2.zero, () => OpenWordLadderMode(WordleLanguage.EN));
+			CreateSquareModeButton(mainMenuPanel.transform, "QueensGameCard", "QUEENS", Vector2.zero, OpenQueensSelectModal);
+			CreateSquareModeButton(mainMenuPanel.transform, "PatchesGameCard", "PATCHES", Vector2.zero, OpenPatchesSizeModal);
+			CreateSquareModeButton(mainMenuPanel.transform, "WordleGameCard", "WORDLE", Vector2.zero, OpenWordleLangModal);
+			CreateSquareModeButton(mainMenuPanel.transform, "MiddleGameCard", "MIDDLE\nWORD", Vector2.zero, OpenMiddleWordModal);
+			CreateSquareModeButton(mainMenuPanel.transform, "LadderGameCard", "KELİME\nMERDİVENİ", Vector2.zero, OpenWordLadderModal);
 
 			GameObject backBtn = CreateHubButton(mainMenuPanel.transform, "GameSelectBackBtn", "Geri", new Vector2(0f, 1f), new Vector2(120f, -85f), new Vector2(160f, 84f), ShowMainMenu);
 			backBtn.AddComponent<LayoutElement>().ignoreLayout = true;
+
+			BuildModeSelectModal(mainMenuPanel.transform);
 
 			// 3. Ana Menü (Oyna / Günlük / İstatistikler / Ayarlar)
 			BuildHomeMenuPanel(canvasRoot);
@@ -293,7 +344,36 @@ namespace Queens.UI
 				}
 				if (topBarTr != null && topBarTr.Find("QueensGiveUpBtn") == null)
 				{
-					_queensGiveUpBtn = CreateHubButton(topBarTr, "QueensGiveUpBtn", "Pes Et", new Vector2(1f, 0.5f), new Vector2(-235f, 0f), new Vector2(140f, 92f), () =>
+					// Sahnedeki ReturnToMenuButton (X) boyutunu ve konumunu diğer oyunlarla (BackBtn) birebir standartlaştır
+					Transform backTr = topBarTr.Find("ReturnToMenuButton");
+					if (backTr != null)
+					{
+						RectTransform brt = backTr as RectTransform;
+						if (brt != null)
+						{
+							brt.anchorMin = new Vector2(0f, 0.5f);
+							brt.anchorMax = new Vector2(0f, 0.5f);
+							brt.pivot = new Vector2(0.5f, 0.5f);
+							brt.anchoredPosition = new Vector2(76f, 0f);
+							brt.sizeDelta = new Vector2(100f, 100f);
+						}
+						Image bImg = backTr.GetComponent<Image>();
+						if (bImg != null) RoundedSpriteProvider.Apply(bImg, 16);
+						Outline bOl = backTr.GetComponent<Outline>();
+						if (bOl == null) bOl = backTr.gameObject.AddComponent<Outline>();
+						bOl.effectDistance = new Vector2(2f, 2f);
+						TextMeshProUGUI bTmp = backTr.GetComponentInChildren<TextMeshProUGUI>(true);
+						if (bTmp != null)
+						{
+							if (_sharedFont != null) bTmp.font = _sharedFont;
+							bTmp.text = "X";
+							bTmp.fontSize = 36f;
+							bTmp.fontStyle = FontStyles.Bold;
+							bTmp.alignment = TextAlignmentOptions.Center;
+						}
+					}
+
+					_queensGiveUpBtn = CreateHubButton(topBarTr, "QueensGiveUpBtn", "Pes", new Vector2(0f, 0.5f), new Vector2(184f, 0f), new Vector2(100f, 96f), () =>
 					{
 						gameController?.GiveUpLevel();
 						if (_queensGiveUpBtn != null) _queensGiveUpBtn.SetActive(false);
@@ -301,7 +381,12 @@ namespace Queens.UI
 							_queensNextAfterGiveUpBtn.SetActive(true);
 					});
 
-					CreateHubButton(topBarTr, "QueensSettingsBtn", "Ayar", new Vector2(1f, 0.5f), new Vector2(-85f, 0f), new Vector2(120f, 92f), ShowSettingsOverlayFromGame);
+					CreateHubButton(topBarTr, "QueensHowToBtn", "?", new Vector2(1f, 0.5f), new Vector2(-178f, 0f), new Vector2(88f, 92f), () =>
+					{
+						WordGameUIHelper.ShowHowToPlay(inGamePanel.transform, GameHowToType.Queens, _sharedFont, gameController?.GetQueenSprite());
+					});
+
+					CreateHubButton(topBarTr, "QueensSettingsBtn", "Ayar", new Vector2(1f, 0.5f), new Vector2(-76f, 0f), new Vector2(104f, 92f), ShowSettingsOverlayFromGame);
 
 					// Queens üst bar orta süre sayacı
 					GameObject timerObj = new GameObject("QueensTimer", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
@@ -309,7 +394,7 @@ namespace Queens.UI
 					RectTransform tRect = timerObj.GetComponent<RectTransform>();
 					tRect.anchorMin = new Vector2(0.5f, 0.5f);
 					tRect.anchorMax = new Vector2(0.5f, 0.5f);
-					tRect.anchoredPosition = new Vector2(-55f, 0f);
+					tRect.anchoredPosition = Vector2.zero;
 					tRect.sizeDelta = new Vector2(260f, 80f);
 					_queensTimerText = timerObj.GetComponent<TextMeshProUGUI>();
 					if (_sharedFont != null) _queensTimerText.font = _sharedFont;
@@ -319,6 +404,20 @@ namespace Queens.UI
 					_queensTimerText.color = new Color(0.95f, 0.80f, 0.48f, 1f);
 					_queensTimerText.text = "00:00";
 					_queensTimerText.raycastTarget = false;
+
+					GameObject qSubObj = new GameObject("QueensModeSubtitle", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+					qSubObj.transform.SetParent(inGamePanel.transform, false);
+					RectTransform qSubRt = qSubObj.GetComponent<RectTransform>();
+					qSubRt.anchorMin = new Vector2(0.5f, 0.875f);
+					qSubRt.anchorMax = new Vector2(0.5f, 0.875f);
+					qSubRt.sizeDelta = new Vector2(680f, 44f);
+					_queensSubtitleText = qSubObj.GetComponent<TextMeshProUGUI>();
+					if (_sharedFont != null) _queensSubtitleText.font = _sharedFont;
+					_queensSubtitleText.fontSize = 26f;
+					_queensSubtitleText.fontStyle = FontStyles.Bold;
+					_queensSubtitleText.alignment = TextAlignmentOptions.Center;
+					_queensSubtitleText.color = ThemeManager.CurrentTheme.AccentText;
+					_queensSubtitleText.raycastTarget = false;
 				}
 
 				// Alt barda Undo butonunun yanına "Temizle" (Tahtayı Temizle) butonu ekle
@@ -369,6 +468,20 @@ namespace Queens.UI
 						}
 					}
 				}
+
+				// Tüm ekrana dokununca ipucu açıklamasını ve vurgusunu kapatan şeffaf katman
+				_queensHintDismissOverlay = new GameObject("QueensHintDismissOverlay", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+				_queensHintDismissOverlay.transform.SetParent(inGamePanel.transform, false);
+				RectTransform ovRect = _queensHintDismissOverlay.GetComponent<RectTransform>();
+				ovRect.anchorMin = Vector2.zero;
+				ovRect.anchorMax = Vector2.one;
+				ovRect.offsetMin = new Vector2(-300f, -400f);
+				ovRect.offsetMax = new Vector2(300f, 400f);
+				_queensHintDismissOverlay.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
+				Button ovBtn = _queensHintDismissOverlay.GetComponent<Button>();
+				ovBtn.transition = Selectable.Transition.None;
+				ovBtn.onClick.AddListener(() => gameController?.ClearHintFeedback());
+				_queensHintDismissOverlay.SetActive(false);
 
 				// Tahtanın hemen altındaki açıklayıcı ipucu kutusu (dokununca kapanır)
 				_queensHintBoxObj = new GameObject("QueensHintBox", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline), typeof(Button));
@@ -475,9 +588,9 @@ namespace Queens.UI
 
 			// Victory panel kendi arka plan karartmasını SafeArea dışına da uzatsın
 			Image bgImg = victoryPanel.GetComponent<Image>();
-			if (bgImg != null && bgImg.color.a > 0.01f)
+			if (bgImg != null && victoryPanel.transform.Find("VictoryFullBleed") == null)
 			{
-				Color c = bgImg.color;
+				Color c = bgImg.color.a > 0.01f ? bgImg.color : ThemeManager.CurrentTheme.BackdropOverlay;
 				bgImg.color = Color.clear;
 				GameObject fullBg = new GameObject("VictoryFullBleed", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
 				fullBg.transform.SetParent(victoryPanel.transform, false);
@@ -490,6 +603,49 @@ namespace Queens.UI
 				Image fullImg = fullBg.GetComponent<Image>();
 				fullImg.color = c;
 				fullImg.raycastTarget = false;
+			}
+
+			// Tebrikler başlığını büyüt, tek satıra sığdır ve arkasına şık bir kart koy
+			foreach (TextMeshProUGUI tmp in victoryPanel.GetComponentsInChildren<TextMeshProUGUI>(true))
+			{
+				if (tmp.GetComponentInParent<Button>() != null) continue;
+				string t = (tmp.text ?? string.Empty).Trim().ToLowerInvariant();
+				if (t.Contains("win") || t.Contains("tebrik") || tmp.gameObject.name.ToLowerInvariant().Contains("title"))
+				{
+					tmp.textWrappingMode = TextWrappingModes.NoWrap;
+					tmp.enableAutoSizing = true;
+					tmp.fontSizeMin = 48f;
+					tmp.fontSizeMax = 84f;
+					tmp.fontStyle = FontStyles.Bold;
+					tmp.alignment = TextAlignmentOptions.Center;
+
+					RectTransform trt = tmp.GetComponent<RectTransform>();
+					trt.anchorMin = new Vector2(0.5f, 0.62f);
+					trt.anchorMax = new Vector2(0.5f, 0.62f);
+					trt.pivot = new Vector2(0.5f, 0.5f);
+					trt.anchoredPosition = Vector2.zero;
+					trt.sizeDelta = new Vector2(860f, 150f);
+
+					if (victoryPanel.transform.Find("VictoryTitleCard") == null)
+					{
+						GameObject card = new GameObject("VictoryTitleCard", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline));
+						card.transform.SetParent(tmp.transform.parent, false);
+						card.transform.SetSiblingIndex(tmp.transform.GetSiblingIndex());
+						RectTransform crt = card.GetComponent<RectTransform>();
+						crt.anchorMin = trt.anchorMin;
+						crt.anchorMax = trt.anchorMax;
+						crt.pivot = trt.pivot;
+						crt.anchoredPosition = Vector2.zero;
+						crt.sizeDelta = new Vector2(760f, 148f);
+						ThemePalette theme = ThemeManager.CurrentTheme;
+						RoundedSpriteProvider.Apply(card.GetComponent<Image>(), theme.BarBg, 22);
+						Outline ol = card.GetComponent<Outline>();
+						ol.effectColor = theme.ButtonBorder;
+						ol.effectDistance = new Vector2(3f, 3f);
+						card.GetComponent<Image>().raycastTarget = false;
+					}
+					break;
+				}
 			}
 
 			// Next Level butonunu ortala ve dikdörtgen yap
@@ -508,10 +664,10 @@ namespace Queens.UI
 				if (n.Contains("next") || label.Contains("next") || label.Contains("sonraki") || label.Contains("devam"))
 				{
 					RectTransform rt = btn.GetComponent<RectTransform>();
-					rt.anchorMin = new Vector2(0.5f, rt.anchorMin.y);
-					rt.anchorMax = new Vector2(0.5f, rt.anchorMax.y);
+					rt.anchorMin = new Vector2(0.5f, 0.36f);
+					rt.anchorMax = new Vector2(0.5f, 0.36f);
 					rt.pivot = new Vector2(0.5f, 0.5f);
-					rt.anchoredPosition = new Vector2(0f, rt.anchoredPosition.y);
+					rt.anchoredPosition = Vector2.zero;
 					rt.sizeDelta = new Vector2(400f, 104f);
 
 					if (tmp != null)
@@ -657,7 +813,9 @@ namespace Queens.UI
 			_dailyResultBody.textWrappingMode = TextWrappingModes.Normal;
 			_dailyResultBody.color = new Color(0.94f, 0.96f, 0.99f, 1f);
 
-			GameObject shareBtn = CreateHubButton(cardObj.transform, "ShareDailyResBtn", "Paylaş", new Vector2(0.5f, 0f), new Vector2(-165f, 60f), new Vector2(280f, 76f), () =>
+			CreateHubButton(cardObj.transform, "CloseDailyResBtn", "Kapat / Close", new Vector2(0.5f, 0f), new Vector2(-165f, 60f), new Vector2(280f, 76f), () => _dailyResultModal.SetActive(false));
+
+			GameObject shareBtn = CreateHubButton(cardObj.transform, "ShareDailyResBtn", "Paylaş", new Vector2(0.5f, 0f), new Vector2(165f, 60f), new Vector2(280f, 76f), () =>
 			{
 				if (!string.IsNullOrEmpty(_currentDailyShareText))
 				{
@@ -667,8 +825,6 @@ namespace Queens.UI
 				}
 			});
 			_dailyResultShareBtnText = shareBtn.GetComponentInChildren<TextMeshProUGUI>(true);
-
-			CreateHubButton(cardObj.transform, "CloseDailyResBtn", "Kapat / Close", new Vector2(0.5f, 0f), new Vector2(165f, 60f), new Vector2(280f, 76f), () => _dailyResultModal.SetActive(false));
 
 			_dailyResultModal.SetActive(false);
 			_dailyMenuPanel.SetActive(false);
@@ -685,17 +841,30 @@ namespace Queens.UI
 			if (_dailyDateText != null)
 				_dailyDateText.text = System.DateTime.Now.ToString("dd.MM.yyyy");
 
+			int[] queensSizes = { 6, 7 };
+			int qSizeSeed = DailySaveService.GetDeterministicSeed(todayKey, "queens_daily_size");
+			int qSize = queensSizes[Mathf.Abs(qSizeSeed) % queensSizes.Length];
+
+			int[] patchesSizes = { 6, 7 };
+			PatchesDifficulty[] patchesDiffs = { PatchesDifficulty.Easy, PatchesDifficulty.Medium, PatchesDifficulty.Hard };
+			int pCfgSeed = DailySaveService.GetDeterministicSeed(todayKey, "patches_daily_cfg");
+			int pSize = patchesSizes[Mathf.Abs(pCfgSeed) % patchesSizes.Length];
+			PatchesDifficulty pDiff = patchesDiffs[Mathf.Abs(pCfgSeed / 7) % patchesDiffs.Length];
+			string pDiffTr = pDiff == PatchesDifficulty.Easy ? "Kolay" : (pDiff == PatchesDifficulty.Hard ? "Zor" : "Orta");
+			string pDiffEn = pDiff == PatchesDifficulty.Easy ? "Easy" : (pDiff == PatchesDifficulty.Hard ? "Hard" : "Medium");
+
 			(string modeKey, string trName, string enName, System.Action launch)[] entries =
 			{
-				("queens_6", "Günlük Queens 6x6", "Daily Queens 6x6", () =>
+				("queens_daily", $"Günlük Queens ({qSize}x{qSize})", $"Daily Queens ({qSize}x{qSize})", () =>
 				{
 					HideAllPanels();
-					gameController?.StartDailyMode(6, todayKey, DailySaveService.GetDeterministicSeed(todayKey, "queens_6"));
+					gameController?.StartDailyMode(qSize, todayKey, DailySaveService.GetDeterministicSeed(todayKey, "queens_daily"));
 				}),
-				("queens_7", "Günlük Queens 7x7", "Daily Queens 7x7", () =>
+				("patches_daily", $"Günlük Patches ({pSize}x{pSize} {pDiffTr})", $"Daily Patches ({pSize}x{pSize} {pDiffEn})", () =>
 				{
 					HideAllPanels();
-					gameController?.StartDailyMode(7, todayKey, DailySaveService.GetDeterministicSeed(todayKey, "queens_7"));
+					_patchesController?.OpenDailyPatches(pSize, todayKey, DailySaveService.GetDeterministicSeed(todayKey, "patches_daily"), pDiff);
+					ThemeManager.ApplyToScene(_canvasRoot, _menuBackdrop);
 				}),
 				("wordle_tr", "Günlük Wordle (TR)", "Daily Wordle (TR)", () =>
 				{
@@ -747,9 +916,13 @@ namespace Queens.UI
 				else if (res.won)
 				{
 					string baseSolved = tr ? "Çözüldü" : "Solved";
-					string timePart = !string.IsNullOrEmpty(res.scoreSummary) ? $" ({res.scoreSummary})" : "";
+					string cleanSummary = res.scoreSummary ?? string.Empty;
+					int dashIdx = cleanSummary.IndexOf(" — ");
+					if (dashIdx >= 0) cleanSummary = cleanSummary.Substring(0, dashIdx);
+					string timePart = !string.IsNullOrEmpty(cleanSummary) ? $" ({cleanSummary})" : "";
 					string hintPart = res.usedHint ? (tr ? " · İpucu" : " · Hint") : "";
-					statusBadge = $"{baseSolved}{timePart}{hintPart}";
+					string checkPart = res.usedCheck ? (tr ? " · Kontrol" : " · Check") : "";
+					statusBadge = $"{baseSolved}{timePart}{hintPart}{checkPart}";
 				}
 				else
 				{
@@ -764,6 +937,18 @@ namespace Queens.UI
 				{
 					if (capturedRes != null && capturedRes.completed)
 					{
+						if (capturedEntry.modeKey == "queens_6" || capturedEntry.modeKey == "queens_7")
+						{
+							HideAllPanels();
+							if (gameController != null && gameController.OpenCompletedDailyQueens(capturedRes))
+								return;
+							ShowDailyMenu();
+						}
+						else if (capturedRes.detailLines != null && capturedRes.detailLines.Count > 0)
+						{
+							capturedEntry.launch();
+							return;
+						}
 						ShowDailyResultModal(tr ? capturedEntry.trName : capturedEntry.enName, capturedRes);
 					}
 					else
@@ -796,6 +981,12 @@ namespace Queens.UI
 			sb.AppendLine(res.usedHint
 				? (tr ? "İpucu Kullanıldı: Evet" : "Hint Used: Yes")
 				: (tr ? "İpucu Kullanıldı: Hayır" : "Hint Used: No"));
+			if (res.modeKey == "queens_6" || res.modeKey == "queens_7" || res.modeKey == "patches_6" || res.modeKey == "patches_7")
+			{
+				sb.AppendLine(res.usedCheck
+					? (tr ? "Kontrol Kullanıldı: Evet" : "Check Used: Yes")
+					: (tr ? "Kontrol Kullanıldı: Hayır" : "Check Used: No"));
+			}
 
 			if (res.detailLines != null && res.detailLines.Count > 0)
 			{
@@ -806,7 +997,7 @@ namespace Queens.UI
 			}
 
 			_dailyResultBody.text = sb.ToString().TrimEnd();
-			_currentDailyShareText = DailySaveService.BuildShareText(res.dateKey, modeTitle, res.won, res.scoreSummary, res.usedHint, tr);
+			_currentDailyShareText = DailySaveService.BuildShareText(res.dateKey, modeTitle, res.won, res.scoreSummary, res.usedHint, tr, res.usedCheck);
 			if (_dailyResultShareBtnText != null)
 				_dailyResultShareBtnText.text = tr ? "Paylaş" : "Share";
 			_dailyResultModal.SetActive(true);
@@ -884,25 +1075,31 @@ namespace Queens.UI
 			CreateLabel(_settingsPanel.transform, "SettingsTitle", "AYARLAR", 48f, new Vector2(0.5f, 0.88f), new Vector2(600f, 90f), new Color(0.95f, 0.80f, 0.48f, 1f));
 			CreateHubButton(_settingsPanel.transform, "SettingsBackBtn", "Geri", new Vector2(0f, 1f), new Vector2(110f, -80f), new Vector2(150f, 80f), OnSettingsBackClicked);
 
-			GameObject autoCrossBtn = CreateHubButton(_settingsPanel.transform, "AutoCrossBtn", "", new Vector2(0.5f, 0.76f), Vector2.zero, new Vector2(580f, 80f), ToggleAutoCross);
+			GameObject autoCrossBtn = CreateHubButton(_settingsPanel.transform, "AutoCrossBtn", "", new Vector2(0.5f, 0.785f), Vector2.zero, new Vector2(580f, 68f), ToggleAutoCross);
 			_autoCrossBtnText = autoCrossBtn.GetComponentInChildren<TextMeshProUGUI>();
 
-			GameObject themeBtn = CreateHubButton(_settingsPanel.transform, "ThemeBtn", "", new Vector2(0.5f, 0.655f), Vector2.zero, new Vector2(580f, 80f), CycleTheme);
+			GameObject vibBtn = CreateHubButton(_settingsPanel.transform, "VibrationBtn", "", new Vector2(0.5f, 0.700f), Vector2.zero, new Vector2(580f, 68f), ToggleVibration);
+			_vibrationBtnText = vibBtn.GetComponentInChildren<TextMeshProUGUI>();
+
+			GameObject themeBtn = CreateHubButton(_settingsPanel.transform, "ThemeBtn", "", new Vector2(0.5f, 0.615f), Vector2.zero, new Vector2(580f, 68f), CycleTheme);
 			_themeBtnText = themeBtn.GetComponentInChildren<TextMeshProUGUI>();
 
-			GameObject bgBtn = CreateHubButton(_settingsPanel.transform, "BackgroundBtn", "", new Vector2(0.5f, 0.55f), Vector2.zero, new Vector2(580f, 80f), CycleBackground);
+			GameObject bgBtn = CreateHubButton(_settingsPanel.transform, "BackgroundBtn", "", new Vector2(0.5f, 0.530f), Vector2.zero, new Vector2(580f, 68f), CycleBackground);
 			_bgBtnText = bgBtn.GetComponentInChildren<TextMeshProUGUI>();
 
-			GameObject queensPalBtn = CreateHubButton(_settingsPanel.transform, "QueensPaletteBtn", "", new Vector2(0.5f, 0.445f), Vector2.zero, new Vector2(580f, 80f), CycleQueensPalette);
+			GameObject queensPalBtn = CreateHubButton(_settingsPanel.transform, "QueensPaletteBtn", "", new Vector2(0.5f, 0.445f), Vector2.zero, new Vector2(580f, 68f), CycleQueensPalette);
 			_queensPaletteBtnText = queensPalBtn.GetComponentInChildren<TextMeshProUGUI>();
 
-			GameObject fpsBtn = CreateHubButton(_settingsPanel.transform, "FpsBtn", "", new Vector2(0.5f, 0.34f), Vector2.zero, new Vector2(580f, 80f), CycleTargetFps);
+			GameObject patchesPalBtn = CreateHubButton(_settingsPanel.transform, "PatchesPaletteBtn", "", new Vector2(0.5f, 0.360f), Vector2.zero, new Vector2(580f, 68f), CyclePatchesPalette);
+			_patchesPaletteBtnText = patchesPalBtn.GetComponentInChildren<TextMeshProUGUI>();
+
+			GameObject fpsBtn = CreateHubButton(_settingsPanel.transform, "FpsBtn", "", new Vector2(0.5f, 0.275f), Vector2.zero, new Vector2(580f, 68f), CycleTargetFps);
 			_fpsBtnText = fpsBtn.GetComponentInChildren<TextMeshProUGUI>();
 
-			GameObject langBtn = CreateHubButton(_settingsPanel.transform, "AppLangBtn", "", new Vector2(0.5f, 0.235f), Vector2.zero, new Vector2(580f, 80f), ToggleAppLanguage);
+			GameObject langBtn = CreateHubButton(_settingsPanel.transform, "AppLangBtn", "", new Vector2(0.5f, 0.190f), Vector2.zero, new Vector2(580f, 68f), ToggleAppLanguage);
 			_appLangBtnText = langBtn.GetComponentInChildren<TextMeshProUGUI>();
 
-			GameObject resetBtn = CreateHubButton(_settingsPanel.transform, "ResetStatsBtn", "İstatistikleri Sıfırla", new Vector2(0.5f, 0.13f), Vector2.zero, new Vector2(580f, 80f), OpenResetConfirmModal);
+			GameObject resetBtn = CreateHubButton(_settingsPanel.transform, "ResetStatsBtn", "İstatistikleri Sıfırla", new Vector2(0.5f, 0.100f), Vector2.zero, new Vector2(580f, 68f), OpenResetConfirmModal);
 			_resetStatsBtnText = resetBtn.GetComponentInChildren<TextMeshProUGUI>();
 
 			BuildResetConfirmModal();
@@ -985,6 +1182,13 @@ namespace Queens.UI
 			RefreshSettingsUI();
 		}
 
+		private void ToggleVibration()
+		{
+			StatsSaveService.Data.vibrationEnabled = !StatsSaveService.Data.vibrationEnabled;
+			StatsSaveService.Save();
+			RefreshSettingsUI();
+		}
+
 		private void CycleTheme()
 		{
 			ThemeManager.CycleTheme();
@@ -1003,6 +1207,13 @@ namespace Queens.UI
 		{
 			ThemeManager.CycleQueensPalette();
 			gameController?.RefreshRegionColors();
+			RefreshSettingsUI();
+		}
+
+		private void CyclePatchesPalette()
+		{
+			ThemeManager.CyclePatchesPalette();
+			_patchesController?.RefreshThemeColors();
 			RefreshSettingsUI();
 		}
 
@@ -1037,12 +1248,19 @@ namespace Queens.UI
 				string stateText = StatsSaveService.Data.autoCrossEnabled ? (tr ? "AÇIK" : "ON") : (tr ? "KAPALI" : "OFF");
 				_autoCrossBtnText.text = tr ? $"Queens Otomatik Çarpı: {stateText}" : $"Queens Auto Cross: {stateText}";
 			}
+			if (_vibrationBtnText != null)
+			{
+				string vibText = StatsSaveService.Data.vibrationEnabled ? (tr ? "AÇIK" : "ON") : (tr ? "KAPALI" : "OFF");
+				_vibrationBtnText.text = tr ? $"Klavye Titreşimi: {vibText}" : $"Keyboard Vibration: {vibText}";
+			}
 			if (_themeBtnText != null)
 				_themeBtnText.text = tr ? $"Tema: {ThemeManager.CurrentTheme.GetName(true)}" : $"Theme: {ThemeManager.CurrentTheme.GetName(false)}";
 			if (_bgBtnText != null)
 				_bgBtnText.text = tr ? $"Arka Plan: {ThemeManager.CurrentBackground.GetName(true)}" : $"Background: {ThemeManager.CurrentBackground.GetName(false)}";
 			if (_queensPaletteBtnText != null)
 				_queensPaletteBtnText.text = tr ? $"Queens Blokları: {ThemeManager.CurrentQueensPalette.GetName(true)}" : $"Queens Blocks: {ThemeManager.CurrentQueensPalette.GetName(false)}";
+			if (_patchesPaletteBtnText != null)
+				_patchesPaletteBtnText.text = tr ? $"Patches Renkleri: {ThemeManager.CurrentPatchesPalette.GetName(true)}" : $"Patches Palette: {ThemeManager.CurrentPatchesPalette.GetName(false)}";
 			if (_fpsBtnText != null)
 				_fpsBtnText.text = tr ? $"Kare Hızı (FPS): {StatsSaveService.Data.targetFps}" : $"Frame Rate (FPS): {StatsSaveService.Data.targetFps}";
 			if (_appLangBtnText != null)
@@ -1132,20 +1350,24 @@ namespace Queens.UI
 			}
 
 			PlayerStatsData d = StatsSaveService.Data;
-			int totalWins = d.queens6Solved + d.queens7Solved + d.wordleWon + d.middleWon + d.ladderWon;
+			int totalWins = d.queens6Solved + d.queens7Solved + d.patches6Solved + d.patches7Solved + d.wordleWon + d.middleWon + d.ladderWon;
 			bool tr = ThemeManager.IsTurkish;
 
-			// 1. GENEL & QUEENS ÖZET
-			AddStatsSectionHeader(tr ? "GENEL & QUEENS" : "GENERAL & QUEENS");
+			// 1. GENEL, QUEENS & PATCHES ÖZET
+			AddStatsSectionHeader(tr ? "GENEL, QUEENS & PATCHES" : "GENERAL, QUEENS & PATCHES");
 			AddStatsTextBlock(tr
 				? $"• Toplam Oyun Süresi: {StatsSaveService.FormatDuration(d.totalPlayTimeSeconds)}\n" +
 				  $"• Toplam Kazanılan Oyun: {totalWins}\n" +
 				  $"• Queens 6x6: {d.queens6Solved} çözüm  |  En Hızlı: {StatsSaveService.FormatDuration(d.queens6BestTime)}\n" +
-				  $"• Queens 7x7: {d.queens7Solved} çözüm  |  En Hızlı: {StatsSaveService.FormatDuration(d.queens7BestTime)}"
+				  $"• Queens 7x7: {d.queens7Solved} çözüm  |  En Hızlı: {StatsSaveService.FormatDuration(d.queens7BestTime)}\n" +
+				  $"• Patches 6x6: {d.patches6Solved} çözüm  |  En Hızlı: {StatsSaveService.FormatDuration(d.patches6BestTime)}\n" +
+				  $"• Patches 7x7: {d.patches7Solved} çözüm  |  En Hızlı: {StatsSaveService.FormatDuration(d.patches7BestTime)}"
 				: $"• Total Play Time: {StatsSaveService.FormatDuration(d.totalPlayTimeSeconds)}\n" +
 				  $"• Total Games Won: {totalWins}\n" +
 				  $"• Queens 6x6: {d.queens6Solved} solved  |  Best: {StatsSaveService.FormatDuration(d.queens6BestTime)}\n" +
-				  $"• Queens 7x7: {d.queens7Solved} solved  |  Best: {StatsSaveService.FormatDuration(d.queens7BestTime)}");
+				  $"• Queens 7x7: {d.queens7Solved} solved  |  Best: {StatsSaveService.FormatDuration(d.queens7BestTime)}\n" +
+				  $"• Patches 6x6: {d.patches6Solved} solved  |  Best: {StatsSaveService.FormatDuration(d.patches6BestTime)}\n" +
+				  $"• Patches 7x7: {d.patches7Solved} solved  |  Best: {StatsSaveService.FormatDuration(d.patches7BestTime)}");
 
 			// 2. WORDLE GENEL DAĞILIM
 			AddWordleDistributionBlock(tr ? "WORDLE — GENEL DAĞILIM" : "WORDLE — OVERALL", d.wordlePlayed, d.wordleWon, d.wordleCurrentStreak, d.wordleBestStreak, d.wordleGuessDistribution);
@@ -1382,10 +1604,209 @@ namespace Queens.UI
 			rect.offsetMax = Vector2.zero;
 		}
 
-		private void OpenWordleMode(WordleLanguage language)
+		private void BuildModeSelectModal(Transform parent)
+		{
+			_modeSelectModal = new GameObject("ModeSelectModal", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button), typeof(LayoutElement));
+			_modeSelectModal.GetComponent<LayoutElement>().ignoreLayout = true;
+			_modeSelectModal.transform.SetParent(parent, false);
+			RectTransform mr = _modeSelectModal.GetComponent<RectTransform>();
+			mr.anchorMin = Vector2.zero;
+			mr.anchorMax = Vector2.one;
+			mr.offsetMin = new Vector2(-300f, -400f);
+			mr.offsetMax = new Vector2(300f, 400f);
+			_modeSelectModal.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.72f);
+			Button bgBtn = _modeSelectModal.GetComponent<Button>();
+			bgBtn.transition = Selectable.Transition.None;
+			bgBtn.onClick.AddListener(() => _modeSelectModal.SetActive(false));
+
+			GameObject card = new GameObject("Card", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline));
+			card.transform.SetParent(_modeSelectModal.transform, false);
+			RectTransform cr = card.GetComponent<RectTransform>();
+			cr.anchorMin = new Vector2(0.5f, 0.5f);
+			cr.anchorMax = new Vector2(0.5f, 0.5f);
+			cr.sizeDelta = new Vector2(640f, 520f);
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			RoundedSpriteProvider.Apply(card.GetComponent<Image>(), theme.BarBg, 22);
+			Outline co = card.GetComponent<Outline>();
+			co.effectColor = theme.ButtonBorder;
+			co.effectDistance = new Vector2(3f, 3f);
+
+			GameObject titleObj = new GameObject("Title", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+			titleObj.transform.SetParent(card.transform, false);
+			RectTransform trt = titleObj.GetComponent<RectTransform>();
+			trt.anchorMin = new Vector2(0f, 1f);
+			trt.anchorMax = new Vector2(1f, 1f);
+			trt.pivot = new Vector2(0.5f, 1f);
+			trt.anchoredPosition = new Vector2(0f, -24f);
+			trt.sizeDelta = new Vector2(-120f, 70f);
+			_modeSelectTitle = titleObj.GetComponent<TextMeshProUGUI>();
+			if (_sharedFont != null) _modeSelectTitle.font = _sharedFont;
+			_modeSelectTitle.fontSize = 34f;
+			_modeSelectTitle.fontStyle = FontStyles.Bold;
+			_modeSelectTitle.alignment = TextAlignmentOptions.Center;
+			_modeSelectTitle.color = theme.AccentText;
+
+			CreateHubButton(card.transform, "CloseModeBtn", "X", new Vector2(1f, 1f), new Vector2(-50f, -50f), new Vector2(68f, 68f), () => _modeSelectModal.SetActive(false));
+			_modeSelectBackBtn = CreateHubButton(card.transform, "BackModeBtn", "<", new Vector2(0f, 1f), new Vector2(54f, -50f), new Vector2(68f, 68f), () => _modeSelectBackAction?.Invoke());
+
+			GameObject listObj = new GameObject("OptionsList", typeof(RectTransform), typeof(VerticalLayoutGroup));
+			listObj.transform.SetParent(card.transform, false);
+			_modeSelectListRoot = listObj.transform;
+			RectTransform lr = listObj.GetComponent<RectTransform>();
+			lr.anchorMin = new Vector2(0f, 0f);
+			lr.anchorMax = new Vector2(1f, 1f);
+			lr.offsetMin = new Vector2(50f, 40f);
+			lr.offsetMax = new Vector2(-50f, -110f);
+			VerticalLayoutGroup vlg = listObj.GetComponent<VerticalLayoutGroup>();
+			vlg.spacing = 18f;
+			vlg.childAlignment = TextAnchor.MiddleCenter;
+			vlg.childControlWidth = true;
+			vlg.childControlHeight = true;
+			vlg.childForceExpandWidth = true;
+			vlg.childForceExpandHeight = false;
+
+			_modeSelectModal.SetActive(false);
+		}
+
+		private void ShowModeSelectModal(string title, (string label, System.Action onClick)[] options, System.Action onBack = null)
+		{
+			if (_modeSelectModal == null || _modeSelectListRoot == null) return;
+			for (int i = _modeSelectListRoot.childCount - 1; i >= 0; i--)
+				Destroy(_modeSelectListRoot.GetChild(i).gameObject);
+
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			Transform cardTr = _modeSelectModal.transform.Find("Card");
+			if (cardTr != null)
+			{
+				Image cImg = cardTr.GetComponent<Image>();
+				if (cImg != null) cImg.color = theme.BarBg;
+				Outline cOl = cardTr.GetComponent<Outline>();
+				if (cOl != null) cOl.effectColor = theme.ButtonBorder;
+			}
+
+			if (_modeSelectTitle != null)
+			{
+				_modeSelectTitle.text = title;
+				_modeSelectTitle.color = theme.AccentText;
+			}
+			_modeSelectBackAction = onBack;
+			if (_modeSelectBackBtn != null) _modeSelectBackBtn.SetActive(onBack != null);
+
+			foreach (var opt in options)
+			{
+				GameObject btnObj = CreateHubButton(_modeSelectListRoot, "ModeOptBtn", opt.label, Vector2.zero, Vector2.zero, new Vector2(0f, 92f), () =>
+				{
+					opt.onClick?.Invoke();
+				});
+				LayoutElement le = btnObj.AddComponent<LayoutElement>();
+				le.preferredHeight = 92f;
+				le.minHeight = 84f;
+			}
+
+			_modeSelectModal.transform.SetAsLastSibling();
+			_modeSelectModal.SetActive(true);
+		}
+
+		private void OpenQueensSelectModal()
+		{
+			bool tr = ThemeManager.IsTurkish;
+			ShowModeSelectModal(
+				tr ? "QUEENS - Boyut Seç" : "QUEENS - Select Size",
+				new (string, System.Action)[]
+				{
+					("6 x 6", () => { _modeSelectModal.SetActive(false); _queens6Btn?.onClick.Invoke(); }),
+					("7 x 7", () => { _modeSelectModal.SetActive(false); _queens7Btn?.onClick.Invoke(); })
+				});
+		}
+
+		private void OpenPatchesSizeModal()
+		{
+			bool tr = ThemeManager.IsTurkish;
+			ShowModeSelectModal(
+				tr ? "PATCHES - Boyut Seç" : "PATCHES - Select Size",
+				new (string, System.Action)[]
+				{
+					("6 x 6", () => OpenPatchesDifficultyModal(6)),
+					("7 x 7", () => OpenPatchesDifficultyModal(7))
+				});
+		}
+
+		private void OpenPatchesDifficultyModal(int boardSize)
+		{
+			bool tr = ThemeManager.IsTurkish;
+			ShowModeSelectModal(
+				$"PATCHES {boardSize}x{boardSize} - " + (tr ? "Zorluk" : "Difficulty"),
+				new (string, System.Action)[]
+				{
+					(tr ? "Kolay" : "Easy", () => { _modeSelectModal.SetActive(false); OpenPatchesMode(boardSize, PatchesDifficulty.Easy); }),
+					(tr ? "Orta" : "Medium", () => { _modeSelectModal.SetActive(false); OpenPatchesMode(boardSize, PatchesDifficulty.Medium); }),
+					(tr ? "Zor" : "Hard", () => { _modeSelectModal.SetActive(false); OpenPatchesMode(boardSize, PatchesDifficulty.Hard); })
+				},
+				OpenPatchesSizeModal);
+		}
+
+		private void OpenWordleLangModal()
+		{
+			bool tr = ThemeManager.IsTurkish;
+			ShowModeSelectModal(
+				tr ? "WORDLE - Dil Seç" : "WORDLE - Language",
+				new (string, System.Action)[]
+				{
+					("Türkçe (TR)", () => OpenWordleLengthModal(WordleLanguage.TR)),
+					("English (EN)", () => OpenWordleLengthModal(WordleLanguage.EN))
+				});
+		}
+
+		private void OpenWordleLengthModal(WordleLanguage lang)
+		{
+			bool tr = ThemeManager.IsTurkish;
+			string langTag = lang == WordleLanguage.TR ? "TR" : "EN";
+			ShowModeSelectModal(
+				$"WORDLE ({langTag}) - " + (tr ? "Harf Sayısı" : "Word Length"),
+				new (string, System.Action)[]
+				{
+					(tr ? "5 Harf" : "5 Letters", () => { _modeSelectModal.SetActive(false); OpenWordleMode(lang, 5); }),
+					(tr ? "6 Harf" : "6 Letters", () => { _modeSelectModal.SetActive(false); OpenWordleMode(lang, 6); }),
+					(tr ? "7 Harf" : "7 Letters", () => { _modeSelectModal.SetActive(false); OpenWordleMode(lang, 7); })
+				},
+				OpenWordleLangModal);
+		}
+
+		private void OpenMiddleWordModal()
+		{
+			bool tr = ThemeManager.IsTurkish;
+			ShowModeSelectModal(
+				tr ? "MIDDLE WORD - Dil Seç" : "MIDDLE WORD - Language",
+				new (string, System.Action)[]
+				{
+					("Türkçe (TR)", () => { _modeSelectModal.SetActive(false); OpenMiddleWordMode(WordleLanguage.TR); }),
+					("English (EN)", () => { _modeSelectModal.SetActive(false); OpenMiddleWordMode(WordleLanguage.EN); })
+				});
+		}
+
+		private void OpenWordLadderModal()
+		{
+			bool tr = ThemeManager.IsTurkish;
+			ShowModeSelectModal(
+				tr ? "KELİME MERDİVENİ - Dil Seç" : "WORD LADDER - Language",
+				new (string, System.Action)[]
+				{
+					("Türkçe (TR)", () => { _modeSelectModal.SetActive(false); OpenWordLadderMode(WordleLanguage.TR); }),
+					("English (EN)", () => { _modeSelectModal.SetActive(false); OpenWordLadderMode(WordleLanguage.EN); })
+				});
+		}
+
+		private void OpenPatchesMode(int boardSize, PatchesDifficulty difficulty = PatchesDifficulty.Medium)
 		{
 			HideAllPanels();
-			_wordleController?.OpenWordle(language);
+			_patchesController?.OpenPatches(boardSize, difficulty);
+			ThemeManager.ApplyToScene(_canvasRoot, _menuBackdrop);
+		}
+
+		private void OpenWordleMode(WordleLanguage language, int wordLength = 5)
+		{
+			HideAllPanels();
+			_wordleController?.OpenWordle(language, wordLength);
 			ThemeManager.ApplyToScene(_canvasRoot, _menuBackdrop);
 		}
 
@@ -1413,6 +1834,7 @@ namespace Queens.UI
 		public void ShowGameSelectMenu()
 		{
 			HideAllPanels();
+			if (_modeSelectModal != null) _modeSelectModal.SetActive(false);
 			if (_menuBackdrop != null) _menuBackdrop.SetActive(true);
 			mainMenuPanel.SetActive(true);
 		}
@@ -1460,6 +1882,7 @@ namespace Queens.UI
 				_settingsOpenedFromGame = false;
 				if (_settingsPanel != null) _settingsPanel.SetActive(false);
 				ThemeManager.ApplyToScene(_canvasRoot, _menuBackdrop);
+				_patchesController?.RefreshThemeColors();
 				ApplyLocalization();
 				return;
 			}
@@ -1468,12 +1891,38 @@ namespace Queens.UI
 
 		private void Update()
 		{
+			// Dinamik FPS (OnDemandRendering): Dokunma veya tween animasyonu yokken render aralığını düşürerek pil/ısı tasarrufu sağlar
+			bool hasActivity = Input.touchCount > 0 ||
+							   Input.GetMouseButton(0) ||
+							   Input.GetMouseButtonDown(0) ||
+							   Input.GetMouseButtonUp(0) ||
+							   Input.anyKeyDown ||
+							   DOTween.TotalPlayingTweens() > 0;
+
+			if (hasActivity)
+			{
+				_lastActiveInputOrTweenTime = Time.unscaledTime;
+				if (OnDemandRendering.renderFrameInterval != 1)
+					OnDemandRendering.renderFrameInterval = 1;
+			}
+			else if (Time.unscaledTime - _lastActiveInputOrTweenTime > 0.6f)
+			{
+				int target = Application.targetFrameRate > 0 ? Application.targetFrameRate : 60;
+				int idleInterval = Mathf.Max(1, target / 15);
+				if (OnDemandRendering.renderFrameInterval != idleInterval)
+					OnDemandRendering.renderFrameInterval = idleInterval;
+			}
+
 			if (_queensTimerText != null && inGamePanel != null && inGamePanel.activeSelf && gameController != null)
 			{
-				float sec = gameController.CurrentElapsedSeconds;
-				int mins = Mathf.FloorToInt(sec / 60f);
-				int rem = Mathf.FloorToInt(sec % 60f);
-				_queensTimerText.text = $"{mins:00}:{rem:00}";
+				int totalSec = Mathf.FloorToInt(gameController.CurrentElapsedSeconds);
+				if (totalSec != _lastQueensTimerSec)
+				{
+					_lastQueensTimerSec = totalSec;
+					int mins = totalSec / 60;
+					int rem = totalSec % 60;
+					_queensTimerText.text = $"{mins:00}:{rem:00}";
+				}
 			}
 		}
 
@@ -1481,6 +1930,15 @@ namespace Queens.UI
 		{
 			if (_queensHintBoxObj == null || _queensHintText == null) return;
 			_queensHintSequence?.Kill();
+			if (_queensHintDismissOverlay != null)
+			{
+				bool isConflict = gameController != null && gameController.IsShowingConflictWarning;
+				Image ovImg = _queensHintDismissOverlay.GetComponent<Image>();
+				if (ovImg != null) ovImg.color = Color.clear;
+				_queensHintDismissOverlay.SetActive(!isConflict);
+				if (!isConflict) _queensHintDismissOverlay.transform.SetAsLastSibling();
+			}
+			_queensHintBoxObj.transform.SetAsLastSibling();
 			_queensHintText.text = ThemeManager.IsTurkish ? reasonTr : reasonEn;
 			_queensHintBoxObj.SetActive(true);
 			_queensHintBoxObj.transform.localScale = Vector3.one * 0.95f;
@@ -1491,15 +1949,26 @@ namespace Queens.UI
 		private void HideQueensHintExplanation()
 		{
 			_queensHintSequence?.Kill();
+			if (_queensHintDismissOverlay != null) _queensHintDismissOverlay.SetActive(false);
 			if (_queensHintBoxObj != null) _queensHintBoxObj.SetActive(false);
 		}
 
 		public void ShowInGameUI()
 		{
 			HideAllPanels();
+			_lastQueensTimerSec = -1;
 			if (_queensGiveUpBtn != null) _queensGiveUpBtn.SetActive(true);
 			if (_queensNextAfterGiveUpBtn != null) _queensNextAfterGiveUpBtn.SetActive(false);
+			if (_queensHintDismissOverlay != null) _queensHintDismissOverlay.SetActive(false);
 			if (_queensHintBoxObj != null) _queensHintBoxObj.SetActive(false);
+			if (_queensSubtitleText != null && gameController != null)
+			{
+				bool tr = ThemeManager.IsTurkish;
+				string prefix = gameController.IsDailyMode ? (tr ? "Günlük Queens" : "Daily Queens") : "Queens";
+				int sz = gameController.CurrentBoardSize;
+				_queensSubtitleText.text = $"{prefix} • {sz}x{sz}";
+				_queensSubtitleText.color = ThemeManager.CurrentTheme.AccentText;
+			}
 			inGamePanel.SetActive(true);
 		}
 
@@ -1540,7 +2009,8 @@ namespace Queens.UI
 						true,
 						StatsSaveService.FormatDuration(gameController.CurrentElapsedSeconds),
 						gameController.UsedHintInCurrentLevel,
-						curTr);
+						curTr,
+						gameController.UsedCheckInCurrentLevel);
 					GUIUtility.systemCopyBuffer = shareText;
 					if (_queensVictoryShareBtnText != null)
 						_queensVictoryShareBtnText.text = curTr ? "Kopyalandı!" : "Copied!";
@@ -1550,6 +2020,63 @@ namespace Queens.UI
 			_queensVictoryShareBtn.SetActive(isDaily);
 			if (_queensVictoryShareBtnText != null)
 				_queensVictoryShareBtnText.text = tr ? "Paylaş" : "Share";
+
+			SpawnQueensConfettiBurst(victoryPanel.transform);
+		}
+
+		private void SpawnQueensConfettiBurst(Transform parent)
+		{
+			if (parent == null) return;
+			Color[] palette =
+			{
+				new Color(0.95f, 0.80f, 0.35f, 1f),
+				new Color(0.30f, 0.78f, 0.52f, 1f),
+				new Color(0.92f, 0.42f, 0.44f, 1f),
+				new Color(0.45f, 0.72f, 0.96f, 1f),
+				new Color(0.96f, 0.62f, 0.28f, 1f)
+			};
+			Sprite sp = RoundedSpriteProvider.Get(8);
+
+			for (int i = 0; i < 36; i++)
+			{
+				GameObject piece = new GameObject("QueensConfetti", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+				piece.transform.SetParent(parent, false);
+				RectTransform rt = piece.GetComponent<RectTransform>();
+				rt.anchorMin = new Vector2(0.5f, 0.58f);
+				rt.anchorMax = new Vector2(0.5f, 0.58f);
+				rt.anchoredPosition = new Vector2(UnityEngine.Random.Range(-180f, 180f), UnityEngine.Random.Range(-20f, 20f));
+				rt.sizeDelta = new Vector2(UnityEngine.Random.Range(14f, 24f), UnityEngine.Random.Range(10f, 18f));
+				rt.localRotation = Quaternion.Euler(0f, 0f, UnityEngine.Random.Range(0f, 360f));
+
+				Image img = piece.GetComponent<Image>();
+				if (sp != null)
+				{
+					img.sprite = sp;
+					img.type = Image.Type.Sliced;
+				}
+				img.color = palette[i % palette.Length];
+				img.raycastTarget = false;
+
+				float dx = UnityEngine.Random.Range(-440f, 440f);
+				float peakY = UnityEngine.Random.Range(180f, 460f);
+				float endY = UnityEngine.Random.Range(-420f, -140f);
+				float duration = UnityEngine.Random.Range(1.05f, 1.7f);
+				float spin = UnityEngine.Random.Range(-540f, 540f);
+
+				Sequence seq = DOTween.Sequence();
+				seq.Join(rt.DOAnchorPosX(rt.anchoredPosition.x + dx, duration).SetEase(Ease.OutQuad));
+				seq.Join(
+					DOTween.Sequence()
+						.Append(rt.DOAnchorPosY(rt.anchoredPosition.y + peakY, duration * 0.42f).SetEase(Ease.OutCubic))
+						.Append(rt.DOAnchorPosY(rt.anchoredPosition.y + endY, duration * 0.58f).SetEase(Ease.InQuad))
+				);
+				seq.Join(rt.DORotate(new Vector3(0f, 0f, spin), duration, RotateMode.FastBeyond360));
+				seq.Join(img.DOFade(0f, duration * 0.35f).SetDelay(duration * 0.65f));
+				seq.OnComplete(() =>
+				{
+					if (piece != null) Destroy(piece);
+				});
+			}
 		}
 
 		private void HideAllPanels()
@@ -1557,6 +2084,7 @@ namespace Queens.UI
 			_wordleController?.CloseWordle();
 			_middleWordController?.CloseMiddleWord();
 			_wordLadderController?.CloseWordLadder();
+			_patchesController?.ClosePatches();
 			if (_menuBackdrop != null) _menuBackdrop.SetActive(false);
 			if (_homeMenuPanel != null) _homeMenuPanel.SetActive(false);
 			if (_dailyMenuPanel != null) _dailyMenuPanel.SetActive(false);
@@ -1571,9 +2099,27 @@ namespace Queens.UI
 		{
 			if (popupGroup == null) return;
 
+			foreach (Graphic g in popupGroup.GetComponentsInChildren<Graphic>(true))
+				g.raycastTarget = false;
+
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			Image popupBg = popupGroup.GetComponent<Image>();
+			if (popupBg == null) popupBg = popupGroup.GetComponentInChildren<Image>(true);
+			if (popupBg != null)
+			{
+				RoundedSpriteProvider.Apply(popupBg, theme.BarBg, 18);
+				Outline ol = popupBg.GetComponent<Outline>();
+				if (ol == null) ol = popupBg.gameObject.AddComponent<Outline>();
+				ol.effectColor = theme.ButtonBorder;
+				ol.effectDistance = new Vector2(2.5f, 2.5f);
+			}
+
 			TextMeshProUGUI toastTmp = popupGroup.GetComponentInChildren<TextMeshProUGUI>(true);
 			if (toastTmp != null)
+			{
+				toastTmp.color = theme.ButtonText;
 				toastTmp.text = ThemeManager.IsTurkish ? "Harika, hiç hata yok!" : "You made 0 mistakes!";
+			}
 
 			_popupSequence?.Kill();
 			popupGroup.gameObject.SetActive(true);

@@ -37,7 +37,7 @@ namespace Queens.EditorTools
 				AssetDatabase.Refresh();
 			}
 
-			TextMeshProUGUI[] allTexts = Object.FindObjectsByType<TextMeshProUGUI>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+			TextMeshProUGUI[] allTexts = Object.FindObjectsByType<TextMeshProUGUI>(FindObjectsInactive.Include);
 			int updatedCount = 0;
 
 			foreach (var tmp in allTexts)

@@ -44,7 +44,7 @@ namespace Queens.MiddleWord.View
 
 		public void SetData(string word, int distance, int initialDistance, bool isBefore, bool isTurkish, bool animate = true)
 		{
-			if (_wordText != null) _wordText.text = word;
+			if (_wordText != null) _wordText.text = isBefore ? $"▼  {word}" : $"▲  {word}";
 			if (_distanceText != null) _distanceText.text = distance.ToString("N0");
 			if (_directionText != null)
 			{
