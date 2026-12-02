@@ -373,7 +373,8 @@ namespace Queens.WordLadder.Controller
 				WordGameUIHelper.ShowHowToPlay(transform, GameHowToType.WordLadder, _sharedFont);
 			});
 
-			CreateButton(topBar.transform, "InGameSettingsBtn", "Ayar", new Vector2(1f, 0.5f), new Vector2(-76f, 0f), new Vector2(104f, 96f), () => OnSettingsRequested?.Invoke());
+			GameObject lSetBtn = CreateButton(topBar.transform, "InGameSettingsBtn", "", new Vector2(1f, 0.5f), new Vector2(-76f, 0f), new Vector2(104f, 96f), () => OnSettingsRequested?.Invoke());
+			WordGameUIHelper.ApplyGearIcon(lSetBtn, 46f);
 
 			// 2. Bildirim Toast
 			GameObject statusObj = new GameObject("StatusToast", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(CanvasGroup), typeof(Button));
@@ -402,14 +403,14 @@ namespace Queens.WordLadder.Controller
 			_statusText.raycastTarget = false;
 
 			// 3. Başlangıç Kelimesi Kutucukları (Üst)
-			CreateTileRow(transform, "StartTileRow", new Vector2(0.06f, 0.815f), new Vector2(0.94f, 0.885f), StartTileColor, new Color(0.91f, 0.72f, 0.43f, 0.85f), _startTileTexts, null);
+			CreateTileRow(transform, "StartTileRow", new Vector2(0.06f, 0.818f), new Vector2(0.94f, 0.885f), StartTileColor, new Color(0.91f, 0.72f, 0.43f, 0.85f), _startTileTexts, null);
 
 			// 4. Orta Adımlar Listesi (Kaydırılabilir)
 			GameObject scrollObj = new GameObject("StepsScroll", typeof(RectTransform), typeof(ScrollRect), typeof(RectMask2D));
 			scrollObj.transform.SetParent(transform, false);
 			RectTransform scrollRect = scrollObj.GetComponent<RectTransform>();
-			scrollRect.anchorMin = new Vector2(0.06f, 0.485f);
-			scrollRect.anchorMax = new Vector2(0.94f, 0.80f);
+			scrollRect.anchorMin = new Vector2(0.06f, 0.508f);
+			scrollRect.anchorMax = new Vector2(0.94f, 0.805f);
 			scrollRect.offsetMin = Vector2.zero;
 			scrollRect.offsetMax = Vector2.zero;
 
@@ -443,7 +444,7 @@ namespace Queens.WordLadder.Controller
 			BuildInputAndActionRows();
 
 			// 6. Hedef Kelime Kutucukları (Adımların hemen altında, butonların üstünde)
-			CreateTileRow(transform, "TargetTileRow", new Vector2(0.06f, 0.402f), new Vector2(0.94f, 0.472f), TargetTileColor, new Color(0.38f, 0.84f, 0.58f, 0.90f), _targetTileTexts, null);
+			CreateTileRow(transform, "TargetTileRow", new Vector2(0.06f, 0.428f), new Vector2(0.94f, 0.496f), TargetTileColor, new Color(0.38f, 0.84f, 0.58f, 0.90f), _targetTileTexts, null);
 
 			// 7. Sanal Klavye
 			GameObject kbObj = new GameObject("LadderVirtualKeyboard", typeof(RectTransform), typeof(WordleKeyboardView));
@@ -583,8 +584,8 @@ namespace Queens.WordLadder.Controller
 			GameObject actRow = new GameObject("LadderActions", typeof(RectTransform), typeof(HorizontalLayoutGroup));
 			actRow.transform.SetParent(transform, false);
 			RectTransform actRect = actRow.GetComponent<RectTransform>();
-			actRect.anchorMin = new Vector2(0.05f, 0.315f);
-			actRect.anchorMax = new Vector2(0.95f, 0.388f);
+			actRect.anchorMin = new Vector2(0.05f, 0.348f);
+			actRect.anchorMax = new Vector2(0.95f, 0.415f);
 			actRect.offsetMin = Vector2.zero;
 			actRect.offsetMax = Vector2.zero;
 

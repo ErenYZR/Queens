@@ -5,6 +5,13 @@ using UnityEngine;
 
 namespace Queens.Generation
 {
+	public enum QueensDifficulty
+	{
+		Easy = 0,
+		Medium = 1,
+		Hard = 2
+	}
+
 	public struct LogicalHint
 	{
 		public bool Found;
@@ -74,14 +81,95 @@ namespace Queens.Generation
 			}
 		}
 
+		public static int FindUpToTwoSolutions(LevelBlueprint level, out List<Vector2Int> sol1, out List<Vector2Int> sol2)
+		{
+			sol1 = null;
+			sol2 = null;
+			if (level == null || level.GridSize <= 0 || level.RegionGrid == null) return 0;
+			int size = level.GridSize;
+			bool[] colUsed = new bool[size];
+			bool[] regionUsed = new bool[size];
+			int[] queenColInRow = new int[size];
+			int solutions = 0;
+			FindTwoSolutionsBacktrack(level, size, 0, colUsed, regionUsed, queenColInRow, ref solutions, ref sol1, ref sol2);
+			return solutions;
+		}
+
+		private static void FindTwoSolutionsBacktrack(
+			LevelBlueprint level,
+			int size,
+			int row,
+			bool[] colUsed,
+			bool[] regionUsed,
+			int[] queenColInRow,
+			ref int solutions,
+			ref List<Vector2Int> sol1,
+			ref List<Vector2Int> sol2)
+		{
+			if (solutions >= 2) return;
+			if (row == size)
+			{
+				solutions++;
+				var list = new List<Vector2Int>(size);
+				for (int r = 0; r < size; r++)
+					list.Add(new Vector2Int(queenColInRow[r], r));
+				if (solutions == 1) sol1 = list;
+				else if (solutions == 2) sol2 = list;
+				return;
+			}
+
+			int prevCol = row > 0 ? queenColInRow[row - 1] : -99;
+			for (int col = 0; col < size; col++)
+			{
+				if (colUsed[col]) continue;
+				if (row > 0 && Mathf.Abs(col - prevCol) <= 1) continue;
+				int reg = level.GetRegionId(col, row);
+				if (reg < 0 || reg >= size || regionUsed[reg]) continue;
+
+				colUsed[col] = true;
+				regionUsed[reg] = true;
+				queenColInRow[row] = col;
+
+				FindTwoSolutionsBacktrack(level, size, row + 1, colUsed, regionUsed, queenColInRow, ref solutions, ref sol1, ref sol2);
+
+				colUsed[col] = false;
+				regionUsed[reg] = false;
+				if (solutions >= 2) return;
+			}
+		}
+
 		public static bool IsSolvableWithoutGuessing(LevelBlueprint level)
 		{
+			return SolveWithStats(level, out _, out _);
+		}
+
+		public static bool IsSolvableForDifficulty(LevelBlueprint level, QueensDifficulty difficulty)
+		{
+			if (!SolveWithStats(level, out bool usedSubset, out int lookaheadUsed))
+				return false;
+
+			switch (difficulty)
+			{
+				case QueensDifficulty.Easy:
+					return !usedSubset && lookaheadUsed == 0;
+				case QueensDifficulty.Medium:
+					return lookaheadUsed == 0;
+				case QueensDifficulty.Hard:
+					return usedSubset || lookaheadUsed > 0;
+				default:
+					return true;
+			}
+		}
+
+		private static bool SolveWithStats(LevelBlueprint level, out bool usedSubset, out int lookaheadUsed)
+		{
+			usedSubset = false;
+			lookaheadUsed = 0;
 			int size = level.GridSize;
 			int[,] state = new int[size, size];
 			int queensPlaced = 0;
 			bool changed = true;
 
-			
 			int maxIterations = size * size;
 			int iterations = 0;
 
@@ -100,8 +188,19 @@ namespace Queens.Generation
 					if (TryPlaceQueen(state, level, size, GetCellsInLine(size, x, false), ref queensPlaced)) changed = true;
 
 				if (!changed) changed = ApplyAdvancedDeductions(state, level, size);
-				if (!changed) changed = ApplySubsetDeductions(state, level, size);
-				if (!changed) changed = ApplyLightweightLookahead(state, level, size);
+				if (!changed && ApplySubsetDeductions(state, level, size))
+				{
+					changed = true;
+					usedSubset = true;
+				}
+				if (!changed && lookaheadUsed < 1)
+				{
+					if (ApplyLightweightLookahead(state, level, size))
+					{
+						changed = true;
+						lookaheadUsed++;
+					}
+				}
 			}
 
 			return queensPlaced == size;
@@ -891,8 +990,12 @@ namespace Queens.Generation
 							Found = true,
 							Position = new Vector2Int(x, y),
 							SuggestedState = CellState.Cross,
-							ReasonTR = $"({x + 1}, {y + 1}) karesine vezir konursa {steps} zorunlu adım sonra vurgulanan {scopeTr} vezirsiz kalıyor; bu yüzden buraya çarpı kondu.",
-							ReasonEN = $"Placing a Queen at ({x + 1}, {y + 1}) forces {steps} moves that leave the highlighted {scopeEn} with no valid square, so it must be crossed out.",
+							ReasonTR = steps <= 1
+								? $"Buraya vezir konursa vurgulanan {scopeTr} tamamen kapanacağı için bu kare çarpı olmalıdır."
+								: $"Buraya vezir konursa {steps} zorunlu adım sonra vurgulanan {scopeTr} vezirsiz kalacağı için bu kare çarpı olmalıdır.",
+							ReasonEN = steps <= 1
+								? $"Placing a Queen here leaves the highlighted {scopeEn} with no valid squares, so this must be crossed out."
+								: $"Placing a Queen here forces {steps} moves that leave the highlighted {scopeEn} empty, so this must be crossed out.",
 							HighlightCells = hl
 						};
 					}
@@ -912,8 +1015,12 @@ namespace Queens.Generation
 							Found = true,
 							Position = new Vector2Int(x, y),
 							SuggestedState = CellState.Queen,
-							ReasonTR = $"({x + 1}, {y + 1}) karesine çarpı konursa {steps} zorunlu adım sonra vurgulanan {scopeTr} vezirsiz kalıyor; bu yüzden buraya vezir kondu.",
-							ReasonEN = $"Crossing out ({x + 1}, {y + 1}) forces {steps} moves that leave the highlighted {scopeEn} with no valid square, so a Queen belongs here.",
+							ReasonTR = steps <= 1
+								? $"Buraya çarpı konursa vurgulanan {scopeTr} tamamen kapanacağı için buraya vezir konmalıdır."
+								: $"Buraya çarpı konursa {steps} zorunlu adım sonra vurgulanan {scopeTr} vezirsiz kalacağı için buraya vezir konmalıdır.",
+							ReasonEN = steps <= 1
+								? $"Crossing out this square leaves the highlighted {scopeEn} with no valid squares, so a Queen belongs here."
+								: $"Crossing out this square forces {steps} moves that leave the highlighted {scopeEn} empty, so a Queen belongs here.",
 							HighlightCells = hl
 						};
 					}

@@ -36,13 +36,15 @@ namespace Queens.Generation
 
 				LevelBlueprint bpCheck = new LevelBlueprint(c.boardSize);
 				Array.Copy(c.regionGrid, bpCheck.RegionGrid, c.regionGrid.Length);
-				if (!HumanLogicSolver.HasUniqueSolution(bpCheck) || !HumanLogicSolver.IsSolvableWithoutGuessing(bpCheck))
+				if (HumanLogicSolver.FindUpToTwoSolutions(bpCheck, out var verifiedSol, out _) != 1 ||
+					!HumanLogicSolver.IsSolvableWithoutGuessing(bpCheck) ||
+					!LevelGenerator.AreRegionsContiguous(bpCheck))
 					continue;
 
 				LevelData ld = ScriptableObject.CreateInstance<LevelData>();
 				ld.gridSize = c.boardSize;
 				ld.regionGrid = (int[])c.regionGrid.Clone();
-				ld.solutionQueens = new List<Vector2Int>(c.solutionQueens);
+				ld.solutionQueens = verifiedSol ?? new List<Vector2Int>(c.solutionQueens);
 				_pool.Enqueue(ld);
 			}
 		}
@@ -145,7 +147,7 @@ namespace Queens.Generation
 			while (!token.IsCancellationRequested)
 			{
 				LevelBlueprint temp = LevelGenerator.GenerateBlueprintWithShapes(request, rng);
-				if (HumanLogicSolver.HasUniqueSolution(temp) &&
+				if ((HumanLogicSolver.HasUniqueSolution(temp) || LevelGenerator.TryRepairToUnique(temp, rng)) &&
 					HumanLogicSolver.IsSolvableWithoutGuessing(temp) &&
 					LevelGenerator.AreRegionsContiguous(temp))
 				{
@@ -156,15 +158,26 @@ namespace Queens.Generation
 			return null;
 		}
 
-		public static LevelData GenerateImmediate(LevelConfig config)
+		public static LevelData GenerateImmediate(LevelConfig config, QueensDifficulty difficulty = QueensDifficulty.Medium)
 		{
 			GenerationRequest request = LevelGenerator.CreateRequest(config);
 			System.Random rng = new System.Random(Guid.NewGuid().GetHashCode());
 
+			for (int i = 0; i < 2500; i++)
+			{
+				LevelBlueprint temp = LevelGenerator.GenerateBlueprintWithShapes(request, rng);
+				if ((HumanLogicSolver.HasUniqueSolution(temp) || LevelGenerator.TryRepairToUnique(temp, rng)) &&
+					HumanLogicSolver.IsSolvableForDifficulty(temp, difficulty) &&
+					LevelGenerator.AreRegionsContiguous(temp))
+				{
+					return LevelGenerator.ToLevelData(temp);
+				}
+			}
+
 			for (int i = 0; i < 2000; i++)
 			{
 				LevelBlueprint temp = LevelGenerator.GenerateBlueprintWithShapes(request, rng);
-				if (HumanLogicSolver.HasUniqueSolution(temp) &&
+				if ((HumanLogicSolver.HasUniqueSolution(temp) || LevelGenerator.TryRepairToUnique(temp, rng)) &&
 					HumanLogicSolver.IsSolvableWithoutGuessing(temp) &&
 					LevelGenerator.AreRegionsContiguous(temp))
 				{
@@ -172,18 +185,38 @@ namespace Queens.Generation
 				}
 			}
 
-			return LevelGenerator.GenerateLevelWithShapes(config);
+			// Tek çözümlü harita bulunana kadar arayış (doğrulamasız harita asla döndürülmez)
+			while (true)
+			{
+				LevelBlueprint temp = LevelGenerator.GenerateBlueprintWithShapes(request, rng);
+				if ((HumanLogicSolver.HasUniqueSolution(temp) || LevelGenerator.TryRepairToUnique(temp, rng)) &&
+					LevelGenerator.AreRegionsContiguous(temp))
+				{
+					return LevelGenerator.ToLevelData(temp);
+				}
+			}
 		}
 
-		public static LevelData GenerateDeterministic(LevelConfig config, int seed)
+		public static LevelData GenerateDeterministic(LevelConfig config, int seed, QueensDifficulty difficulty = QueensDifficulty.Medium)
 		{
 			GenerationRequest request = LevelGenerator.CreateRequest(config);
 			System.Random rng = new System.Random(seed);
 
+			for (int i = 0; i < 2500; i++)
+			{
+				LevelBlueprint temp = LevelGenerator.GenerateBlueprintWithShapes(request, rng);
+				if ((HumanLogicSolver.HasUniqueSolution(temp) || LevelGenerator.TryRepairToUnique(temp, rng)) &&
+					HumanLogicSolver.IsSolvableForDifficulty(temp, difficulty) &&
+					LevelGenerator.AreRegionsContiguous(temp))
+				{
+					return LevelGenerator.ToLevelData(temp);
+				}
+			}
+
 			for (int i = 0; i < 2000; i++)
 			{
 				LevelBlueprint temp = LevelGenerator.GenerateBlueprintWithShapes(request, rng);
-				if (HumanLogicSolver.HasUniqueSolution(temp) &&
+				if ((HumanLogicSolver.HasUniqueSolution(temp) || LevelGenerator.TryRepairToUnique(temp, rng)) &&
 					HumanLogicSolver.IsSolvableWithoutGuessing(temp) &&
 					LevelGenerator.AreRegionsContiguous(temp))
 				{
@@ -191,8 +224,16 @@ namespace Queens.Generation
 				}
 			}
 
-			LevelBlueprint fallback = LevelGenerator.GenerateBlueprintWithShapes(request, new System.Random(seed));
-			return LevelGenerator.ToLevelData(fallback);
+			// Yedek: kesin tek çözümlü olana kadar deterministik tohumla ara
+			while (true)
+			{
+				LevelBlueprint temp = LevelGenerator.GenerateBlueprintWithShapes(request, rng);
+				if ((HumanLogicSolver.HasUniqueSolution(temp) || LevelGenerator.TryRepairToUnique(temp, rng)) &&
+					LevelGenerator.AreRegionsContiguous(temp))
+				{
+					return LevelGenerator.ToLevelData(temp);
+				}
+			}
 		}
 
 		public void Clear()

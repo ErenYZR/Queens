@@ -108,5 +108,55 @@ namespace Queens.Tests.Editor
 			foreach (var r in lvl6.Solution) totalArea += r.Area;
 			Assert.AreEqual(36, totalArea);
 		}
+
+		[Test]
+		public void QueensGenerator_UniqueRepairAndHintConsistency_6x6And7x7()
+		{
+			System.Random rng = new System.Random(20261202);
+			int[] sizes = { 6, 7 };
+			foreach (int sz in sizes)
+			{
+				var req = new GenerationRequest { BoardSize = sz };
+				int validated = 0;
+				for (int attempt = 0; attempt < 400 && validated < 6; attempt++)
+				{
+					LevelBlueprint bp = LevelGenerator.GenerateBlueprintWithShapes(req, rng);
+					if (!(HumanLogicSolver.HasUniqueSolution(bp) || LevelGenerator.TryRepairToUnique(bp, rng)))
+						continue;
+					if (!HumanLogicSolver.IsSolvableWithoutGuessing(bp) || !LevelGenerator.AreRegionsContiguous(bp))
+						continue;
+
+					Assert.AreEqual(1, HumanLogicSolver.FindUpToTwoSolutions(bp, out var sol, out _));
+					Assert.IsNotNull(sol);
+
+					LevelData ld = LevelGenerator.ToLevelData(bp);
+					GameBoard board = new GameBoard(ld);
+					for (int step = 0; step < sz * sz * 2; step++)
+					{
+						LogicalHint hint = HumanLogicSolver.GetNextLogicalHint(board);
+						if (!hint.Found) break;
+						if (hint.SuggestedState == CellState.Queen)
+							Assert.IsTrue(sol.Contains(hint.Position), $"Hint placed Queen outside unique solution at {hint.Position}");
+						else if (hint.SuggestedState == CellState.Cross)
+							Assert.IsFalse(sol.Contains(hint.Position), $"Hint crossed out unique solution Queen at {hint.Position}");
+						board.SetCellState(hint.Position.x, hint.Position.y, hint.SuggestedState);
+					}
+					Object.DestroyImmediate(ld);
+					validated++;
+				}
+				Assert.AreEqual(6, validated, $"Failed to generate 6 valid unique {sz}x{sz} boards.");
+			}
+		}
+
+		[Test]
+		public void WordContentFilter_BlocksInappropriateWords_AllowsCleanWords()
+		{
+			Assert.IsFalse(WordContentFilter.IsAppropriateForPuzzle("SALAK", WordleLanguage.TR));
+			Assert.IsFalse(WordContentFilter.IsAppropriateForPuzzle("salak", WordleLanguage.TR));
+			Assert.IsFalse(WordContentFilter.IsAppropriateForPuzzle("FUCK", WordleLanguage.EN));
+			Assert.IsFalse(WordContentFilter.IsAppropriateForPuzzle("PORNO", WordleLanguage.TR));
+			Assert.IsTrue(WordContentFilter.IsAppropriateForPuzzle("KALEM", WordleLanguage.TR));
+			Assert.IsTrue(WordContentFilter.IsAppropriateForPuzzle("PLANT", WordleLanguage.EN));
+		}
 	}
 }

@@ -136,7 +136,9 @@ namespace Queens.MiddleWord.Model
 				if (w.Length >= 2 && !HasAllSameChars(w) && (allowShortCommon || !hasOfficial || officialDict.Contains(w)))
 				{
 					allSet.Add(w);
-					if (commonSet != null && i < commonLimit && w.Length >= 3 && !(_language == WordleLanguage.TR && IsLikelyInflectedTurkish(w)))
+					if (commonSet != null && i < commonLimit && w.Length >= 3 &&
+						WordContentFilter.IsAppropriateForPuzzle(w, _language) &&
+						!(_language == WordleLanguage.TR && IsLikelyInflectedTurkish(w)))
 						commonSet.Add(w);
 				}
 			}
@@ -200,7 +202,8 @@ namespace Queens.MiddleWord.Model
 				if (w.Length >= 2)
 				{
 					allSet.Add(w);
-					commonSet?.Add(w);
+					if (commonSet != null && WordContentFilter.IsAppropriateForPuzzle(w, _language))
+						commonSet.Add(w);
 				}
 			}
 		}

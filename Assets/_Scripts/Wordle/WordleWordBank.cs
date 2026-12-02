@@ -89,7 +89,7 @@ namespace Queens.Wordle.Model
 				string word = WordleCulture.ToUpper(lines[i], _language);
 				if (word.Length == wordLength && _validGuesses.Add(word))
 				{
-					if (addToTargets)
+					if (addToTargets && WordContentFilter.IsAppropriateForPuzzle(word, _language))
 						_targetWords.Add(word);
 				}
 			}

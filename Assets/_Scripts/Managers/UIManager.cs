@@ -1,7 +1,9 @@
+using System.Collections.Generic;
 using System.Text;
 using DG.Tweening;
 using Queens.Controller;
 using Queens.Data;
+using Queens.Generation;
 using Queens.MiddleWord.Controller;
 using Queens.Patches.Controller;
 using Queens.Patches.Model;
@@ -386,7 +388,8 @@ namespace Queens.UI
 						WordGameUIHelper.ShowHowToPlay(inGamePanel.transform, GameHowToType.Queens, _sharedFont, gameController?.GetQueenSprite());
 					});
 
-					CreateHubButton(topBarTr, "QueensSettingsBtn", "Ayar", new Vector2(1f, 0.5f), new Vector2(-76f, 0f), new Vector2(104f, 92f), ShowSettingsOverlayFromGame);
+					GameObject qSetBtn = CreateHubButton(topBarTr, "QueensSettingsBtn", "", new Vector2(1f, 0.5f), new Vector2(-76f, 0f), new Vector2(104f, 92f), ShowSettingsOverlayFromGame);
+					WordGameUIHelper.ApplyGearIcon(qSetBtn, 46f);
 
 					// Queens üst bar orta süre sayacı
 					GameObject timerObj = new GameObject("QueensTimer", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
@@ -405,19 +408,24 @@ namespace Queens.UI
 					_queensTimerText.text = "00:00";
 					_queensTimerText.raycastTarget = false;
 
-					GameObject qSubObj = new GameObject("QueensModeSubtitle", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+					GameObject qSubObj = new GameObject("QueensModeSubtitle", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI), typeof(Shadow));
 					qSubObj.transform.SetParent(inGamePanel.transform, false);
 					RectTransform qSubRt = qSubObj.GetComponent<RectTransform>();
 					qSubRt.anchorMin = new Vector2(0.5f, 0.875f);
 					qSubRt.anchorMax = new Vector2(0.5f, 0.875f);
-					qSubRt.sizeDelta = new Vector2(680f, 44f);
+					qSubRt.sizeDelta = new Vector2(780f, 64f);
 					_queensSubtitleText = qSubObj.GetComponent<TextMeshProUGUI>();
 					if (_sharedFont != null) _queensSubtitleText.font = _sharedFont;
-					_queensSubtitleText.fontSize = 26f;
+					_queensSubtitleText.fontSize = 42f;
 					_queensSubtitleText.fontStyle = FontStyles.Bold;
 					_queensSubtitleText.alignment = TextAlignmentOptions.Center;
 					_queensSubtitleText.color = ThemeManager.CurrentTheme.AccentText;
+					_queensSubtitleText.outlineWidth = 0.28f;
+					_queensSubtitleText.outlineColor = new Color32(10, 8, 16, 255);
 					_queensSubtitleText.raycastTarget = false;
+					Shadow qSubSh = qSubObj.GetComponent<Shadow>();
+					qSubSh.effectColor = new Color(0f, 0f, 0f, 0.75f);
+					qSubSh.effectDistance = new Vector2(0f, -3f);
 				}
 
 				// Alt barda Undo butonunun yanına "Temizle" (Tahtayı Temizle) butonu ekle
@@ -694,6 +702,7 @@ namespace Queens.UI
 			foreach (var btn in buttons)
 			{
 				if (btn.GetComponent<Queens.View.CellView>() != null) continue;
+				if (btn.gameObject.name == "ModeSelectModal") continue;
 				StyleButton(btn.gameObject);
 			}
 		}
@@ -842,8 +851,12 @@ namespace Queens.UI
 				_dailyDateText.text = System.DateTime.Now.ToString("dd.MM.yyyy");
 
 			int[] queensSizes = { 6, 7 };
+			QueensDifficulty[] queensDiffs = { QueensDifficulty.Easy, QueensDifficulty.Medium, QueensDifficulty.Hard };
 			int qSizeSeed = DailySaveService.GetDeterministicSeed(todayKey, "queens_daily_size");
 			int qSize = queensSizes[Mathf.Abs(qSizeSeed) % queensSizes.Length];
+			QueensDifficulty qDiff = queensDiffs[Mathf.Abs(qSizeSeed / 7) % queensDiffs.Length];
+			string qDiffTr = qDiff == QueensDifficulty.Easy ? "Kolay" : (qDiff == QueensDifficulty.Hard ? "Zor" : "Orta");
+			string qDiffEn = qDiff == QueensDifficulty.Easy ? "Easy" : (qDiff == QueensDifficulty.Hard ? "Hard" : "Medium");
 
 			int[] patchesSizes = { 6, 7 };
 			PatchesDifficulty[] patchesDiffs = { PatchesDifficulty.Easy, PatchesDifficulty.Medium, PatchesDifficulty.Hard };
@@ -855,10 +868,10 @@ namespace Queens.UI
 
 			(string modeKey, string trName, string enName, System.Action launch)[] entries =
 			{
-				("queens_daily", $"Günlük Queens ({qSize}x{qSize})", $"Daily Queens ({qSize}x{qSize})", () =>
+				("queens_daily", $"Günlük Queens ({qSize}x{qSize} {qDiffTr})", $"Daily Queens ({qSize}x{qSize} {qDiffEn})", () =>
 				{
 					HideAllPanels();
-					gameController?.StartDailyMode(qSize, todayKey, DailySaveService.GetDeterministicSeed(todayKey, "queens_daily"));
+					gameController?.StartDailyMode(qSize, todayKey, DailySaveService.GetDeterministicSeed(todayKey, "queens_daily"), qDiff);
 				}),
 				("patches_daily", $"Günlük Patches ({pSize}x{pSize} {pDiffTr})", $"Daily Patches ({pSize}x{pSize} {pDiffEn})", () =>
 				{
@@ -937,11 +950,14 @@ namespace Queens.UI
 				{
 					if (capturedRes != null && capturedRes.completed)
 					{
-						if (capturedEntry.modeKey == "queens_6" || capturedEntry.modeKey == "queens_7")
+						if (capturedEntry.modeKey == "queens_daily" || capturedEntry.modeKey == "queens_6" || capturedEntry.modeKey == "queens_7")
 						{
 							HideAllPanels();
 							if (gameController != null && gameController.OpenCompletedDailyQueens(capturedRes))
+							{
+								ThemeManager.ApplyToScene(_canvasRoot, _menuBackdrop);
 								return;
+							}
 							ShowDailyMenu();
 						}
 						else if (capturedRes.detailLines != null && capturedRes.detailLines.Count > 0)
@@ -1352,61 +1368,77 @@ namespace Queens.UI
 			PlayerStatsData d = StatsSaveService.Data;
 			int totalWins = d.queens6Solved + d.queens7Solved + d.patches6Solved + d.patches7Solved + d.wordleWon + d.middleWon + d.ladderWon;
 			bool tr = ThemeManager.IsTurkish;
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			bool isLight = theme.Id == "daylight";
+			Color primaryText = theme.ButtonText;
+			Color greenAccent = isLight ? new Color(0.10f, 0.50f, 0.26f, 1f) : new Color(0.42f, 0.86f, 0.58f, 1f);
+			Color blueAccent = isLight ? new Color(0.12f, 0.42f, 0.68f, 1f) : new Color(0.56f, 0.80f, 0.98f, 1f);
+			Color queensAccent = isLight ? new Color(0.64f, 0.36f, 0.08f, 1f) : new Color(0.91f, 0.72f, 0.43f, 1f);
 
-			// 1. GENEL, QUEENS & PATCHES ÖZET
-			AddStatsSectionHeader(tr ? "GENEL, QUEENS & PATCHES" : "GENERAL, QUEENS & PATCHES");
-			AddStatsTextBlock(tr
-				? $"• Toplam Oyun Süresi: {StatsSaveService.FormatDuration(d.totalPlayTimeSeconds)}\n" +
-				  $"• Toplam Kazanılan Oyun: {totalWins}\n" +
-				  $"• Queens 6x6: {d.queens6Solved} çözüm  |  En Hızlı: {StatsSaveService.FormatDuration(d.queens6BestTime)}\n" +
-				  $"• Queens 7x7: {d.queens7Solved} çözüm  |  En Hızlı: {StatsSaveService.FormatDuration(d.queens7BestTime)}\n" +
-				  $"• Patches 6x6: {d.patches6Solved} çözüm  |  En Hızlı: {StatsSaveService.FormatDuration(d.patches6BestTime)}\n" +
-				  $"• Patches 7x7: {d.patches7Solved} çözüm  |  En Hızlı: {StatsSaveService.FormatDuration(d.patches7BestTime)}"
-				: $"• Total Play Time: {StatsSaveService.FormatDuration(d.totalPlayTimeSeconds)}\n" +
-				  $"• Total Games Won: {totalWins}\n" +
-				  $"• Queens 6x6: {d.queens6Solved} solved  |  Best: {StatsSaveService.FormatDuration(d.queens6BestTime)}\n" +
-				  $"• Queens 7x7: {d.queens7Solved} solved  |  Best: {StatsSaveService.FormatDuration(d.queens7BestTime)}\n" +
-				  $"• Patches 6x6: {d.patches6Solved} solved  |  Best: {StatsSaveService.FormatDuration(d.patches6BestTime)}\n" +
-				  $"• Patches 7x7: {d.patches7Solved} solved  |  Best: {StatsSaveService.FormatDuration(d.patches7BestTime)}");
+			// 1. ÜST ÖZET KARTI (Toplam Süre & Toplam Galibiyet)
+			AddStatsKpiRow(new (string label, string val, Color accent)[]
+			{
+				(tr ? "TOPLAM SÜRE" : "PLAY TIME", StatsSaveService.FormatDuration(d.totalPlayTimeSeconds), theme.AccentText),
+				(tr ? "TOPLAM GALİBİYET" : "TOTAL WINS", totalWins.ToString(), greenAccent)
+			});
 
-			// 2. WORDLE GENEL DAĞILIM
-			AddWordleDistributionBlock(tr ? "WORDLE — GENEL DAĞILIM" : "WORDLE — OVERALL", d.wordlePlayed, d.wordleWon, d.wordleCurrentStreak, d.wordleBestStreak, d.wordleGuessDistribution);
+			// 2. QUEENS VE PATCHES GÖRSEL KARTLARI (6x6 & 7x7 yan yana kutular)
+			AddBoardGameStatsCard(
+				"QUEENS",
+				queensAccent,
+				("6x6", d.queens6Solved, d.queens6BestTime),
+				("7x7", d.queens7Solved, d.queens7BestTime),
+				tr);
 
-			// 3. MOD BAZLI DAĞILIMLAR (TR 5/6/7, EN 5/6/7)
+			AddBoardGameStatsCard(
+				"PATCHES",
+				blueAccent,
+				("6x6", d.patches6Solved, d.patches6BestTime),
+				("7x7", d.patches7Solved, d.patches7BestTime),
+				tr);
+
+			// 3. WORDLE GENEL & MOD DAĞILIMLARI
+			AddWordleDistributionBlock(tr ? "WORDLE — GENEL" : "WORDLE — OVERALL", d.wordlePlayed, d.wordleWon, d.wordleCurrentStreak, d.wordleBestStreak, d.wordleGuessDistribution);
+
 			(string key, string title)[] modes =
 			{
-				("TR_5", tr ? "WORDLE — TR 5 HARFLİ" : "WORDLE — TR 5 LETTERS"),
-				("TR_6", tr ? "WORDLE — TR 6 HARFLİ" : "WORDLE — TR 6 LETTERS"),
-				("TR_7", tr ? "WORDLE — TR 7 HARFLİ" : "WORDLE — TR 7 LETTERS"),
-				("EN_5", tr ? "WORDLE — EN 5 HARFLİ" : "WORDLE — EN 5 LETTERS"),
-				("EN_6", tr ? "WORDLE — EN 6 HARFLİ" : "WORDLE — EN 6 LETTERS"),
-				("EN_7", tr ? "WORDLE — EN 7 HARFLİ" : "WORDLE — EN 7 LETTERS")
+				("TR_5", tr ? "WORDLE — TR 5 HARF" : "WORDLE — TR 5 LETTERS"),
+				("TR_6", tr ? "WORDLE — TR 6 HARF" : "WORDLE — TR 6 LETTERS"),
+				("TR_7", tr ? "WORDLE — TR 7 HARF" : "WORDLE — TR 7 LETTERS"),
+				("EN_5", tr ? "WORDLE — EN 5 HARF" : "WORDLE — EN 5 LETTERS"),
+				("EN_6", tr ? "WORDLE — EN 6 HARF" : "WORDLE — EN 6 LETTERS"),
+				("EN_7", tr ? "WORDLE — EN 7 HARF" : "WORDLE — EN 7 LETTERS")
 			};
 
 			foreach (var m in modes)
 			{
 				WordleModeStats ms = StatsSaveService.GetOrCreateWordleMode(m.key);
-				AddWordleDistributionBlock(m.title, ms.played, ms.won, ms.currentStreak, ms.bestStreak, ms.guessDistribution);
+				if (ms.played > 0)
+					AddWordleDistributionBlock(m.title, ms.played, ms.won, ms.currentStreak, ms.bestStreak, ms.guessDistribution);
 			}
 
 			// 4. MIDDLE WORD İSTATİSTİKLERİ (GENEL + TR + EN)
-			AddWordleDistributionBlock(tr ? "MIDDLE WORD — GENEL DAĞILIM" : "MIDDLE WORD — OVERALL", d.middlePlayed, d.middleWon, d.middleCurrentStreak, d.middleBestStreak, d.middleGuessDistribution);
+			AddWordleDistributionBlock(tr ? "MIDDLE WORD — GENEL" : "MIDDLE WORD — OVERALL", d.middlePlayed, d.middleWon, d.middleCurrentStreak, d.middleBestStreak, d.middleGuessDistribution);
 			MiddleWordModeStats mwTr = StatsSaveService.GetOrCreateMiddleWordMode("TR");
-			AddWordleDistributionBlock("MIDDLE WORD — TR", mwTr.played, mwTr.won, mwTr.currentStreak, mwTr.bestStreak, mwTr.guessDistribution);
+			if (mwTr.played > 0)
+				AddWordleDistributionBlock("MIDDLE WORD — TR", mwTr.played, mwTr.won, mwTr.currentStreak, mwTr.bestStreak, mwTr.guessDistribution);
 			MiddleWordModeStats mwEn = StatsSaveService.GetOrCreateMiddleWordMode("EN");
-			AddWordleDistributionBlock("MIDDLE WORD — EN", mwEn.played, mwEn.won, mwEn.currentStreak, mwEn.bestStreak, mwEn.guessDistribution);
+			if (mwEn.played > 0)
+				AddWordleDistributionBlock("MIDDLE WORD — EN", mwEn.played, mwEn.won, mwEn.currentStreak, mwEn.bestStreak, mwEn.guessDistribution);
 
-			// 4.5. KELİME MERDİVENİ İSTATİSTİKLERİ
+			// 5. KELİME MERDİVENİ KARTI
 			AddStatsSectionHeader(tr ? "KELİME MERDİVENİ" : "WORD LADDER");
 			int ladderWinRate = d.ladderPlayed > 0 ? Mathf.RoundToInt((d.ladderWon * 100f) / d.ladderPlayed) : 0;
 			float avgSteps = d.ladderWon > 0 ? (float)d.ladderTotalSteps / d.ladderWon : 0f;
-			AddStatsTextBlock(tr
-				? $"• Oynanan: {d.ladderPlayed}  |  Kazanılan: {d.ladderWon} (%{ladderWinRate})\n" +
-				  $"• Seri: {d.ladderCurrentStreak}  |  En İyi Seri: {d.ladderBestStreak}  |  Ort. Adım: {avgSteps:0.0}"
-				: $"• Played: {d.ladderPlayed}  |  Won: {d.ladderWon} ({ladderWinRate}%)\n" +
-				  $"• Streak: {d.ladderCurrentStreak}  |  Best Streak: {d.ladderBestStreak}  |  Avg Steps: {avgSteps:0.0}");
+			AddStatsKpiRow(new (string label, string val, Color accent)[]
+			{
+				(tr ? "OYNANAN" : "PLAYED", d.ladderPlayed.ToString(), primaryText),
+				(tr ? "KAZANMA" : "WIN %", $"%{ladderWinRate}", greenAccent),
+				(tr ? "SERİ" : "STREAK", d.ladderCurrentStreak.ToString(), theme.AccentText),
+				(tr ? "ORT. ADIM" : "AVG STEPS", $"{avgSteps:0.0}", blueAccent)
+			});
 
-			// 5. SON ÇÖZÜLEN KELİMELER
+			// 6. SON ÇÖZÜLEN KELİMELER (Çip Grid)
 			AddStatsSectionHeader(tr ? "SON ÇÖZÜLEN KELİMELER" : "RECENT SOLVED WORDS");
 			if (d.solvedWords.Count == 0)
 			{
@@ -1414,16 +1446,226 @@ namespace Queens.UI
 			}
 			else
 			{
-				StringBuilder sb = new StringBuilder();
-				int maxShow = Mathf.Min(15, d.solvedWords.Count);
-				for (int i = 0; i < maxShow; i++)
-				{
-					sb.AppendLine($"• {d.solvedWords[i]}");
-				}
-				AddStatsTextBlock(sb.ToString().TrimEnd());
+				AddSolvedWordsChipGrid(d.solvedWords);
 			}
 
 			_statsContentRoot.anchoredPosition = Vector2.zero;
+		}
+
+		private void AddStatsKpiRow((string label, string val, Color accent)[] items)
+		{
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			bool isLight = theme.Id == "daylight";
+			Color mutedLbl = isLight ? new Color(0.36f, 0.32f, 0.35f, 1f) : new Color(0.76f, 0.78f, 0.84f, 0.90f);
+			GameObject rowObj = new GameObject("KpiRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+			rowObj.transform.SetParent(_statsContentRoot, false);
+			rowObj.GetComponent<LayoutElement>().minHeight = 96f;
+
+			HorizontalLayoutGroup hlg = rowObj.GetComponent<HorizontalLayoutGroup>();
+			hlg.spacing = 12f;
+			hlg.childControlWidth = true;
+			hlg.childControlHeight = true;
+			hlg.childForceExpandWidth = true;
+			hlg.childForceExpandHeight = true;
+
+			foreach (var item in items)
+			{
+				GameObject box = new GameObject("KpiBox", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline));
+				box.transform.SetParent(rowObj.transform, false);
+				RoundedSpriteProvider.Apply(box.GetComponent<Image>(), Color.Lerp(theme.BarBg, theme.ButtonBg, 0.55f), 14);
+				Outline ol = box.GetComponent<Outline>();
+				ol.effectColor = new Color(theme.ButtonBorder.r, theme.ButtonBorder.g, theme.ButtonBorder.b, 0.45f);
+				ol.effectDistance = new Vector2(2f, 2f);
+
+				GameObject valObj = new GameObject("Val", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+				valObj.transform.SetParent(box.transform, false);
+				RectTransform vrt = valObj.GetComponent<RectTransform>();
+				vrt.anchorMin = new Vector2(0f, 0.36f);
+				vrt.anchorMax = new Vector2(1f, 0.94f);
+				vrt.offsetMin = new Vector2(6f, 0f);
+				vrt.offsetMax = new Vector2(-6f, 0f);
+				TextMeshProUGUI vTmp = valObj.GetComponent<TextMeshProUGUI>();
+				if (_sharedFont != null) vTmp.font = _sharedFont;
+				vTmp.text = item.val;
+				vTmp.fontSize = 32f;
+				vTmp.fontStyle = FontStyles.Bold;
+				vTmp.alignment = TextAlignmentOptions.Center;
+				vTmp.color = item.accent;
+				vTmp.enableAutoSizing = true;
+				vTmp.fontSizeMin = 20f;
+				vTmp.fontSizeMax = 34f;
+
+				GameObject lblObj = new GameObject("Lbl", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+				lblObj.transform.SetParent(box.transform, false);
+				RectTransform lrt = lblObj.GetComponent<RectTransform>();
+				lrt.anchorMin = new Vector2(0f, 0.06f);
+				lrt.anchorMax = new Vector2(1f, 0.38f);
+				lrt.offsetMin = new Vector2(6f, 0f);
+				lrt.offsetMax = new Vector2(-6f, 0f);
+				TextMeshProUGUI lTmp = lblObj.GetComponent<TextMeshProUGUI>();
+				if (_sharedFont != null) lTmp.font = _sharedFont;
+				lTmp.text = item.label;
+				lTmp.fontSize = 17f;
+				lTmp.fontStyle = FontStyles.Bold;
+				lTmp.alignment = TextAlignmentOptions.Center;
+				lTmp.color = mutedLbl;
+				lTmp.enableAutoSizing = true;
+				lTmp.fontSizeMin = 12f;
+				lTmp.fontSizeMax = 18f;
+			}
+		}
+
+		private void AddBoardGameStatsCard(
+			string title,
+			Color accentColor,
+			(string sizeLabel, int solved, float bestTime) modeA,
+			(string sizeLabel, int solved, float bestTime) modeB,
+			bool tr)
+		{
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			GameObject card = new GameObject($"Card_{title}", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline), typeof(VerticalLayoutGroup), typeof(LayoutElement));
+			card.transform.SetParent(_statsContentRoot, false);
+			card.GetComponent<LayoutElement>().minHeight = 206f;
+			RoundedSpriteProvider.Apply(card.GetComponent<Image>(), Color.Lerp(theme.BarBg, theme.ButtonBg, 0.42f), 18);
+			Outline col = card.GetComponent<Outline>();
+			col.effectColor = new Color(accentColor.r, accentColor.g, accentColor.b, 0.65f);
+			col.effectDistance = new Vector2(2.5f, 2.5f);
+
+			VerticalLayoutGroup vlg = card.GetComponent<VerticalLayoutGroup>();
+			vlg.padding = new RectOffset(18, 18, 14, 16);
+			vlg.spacing = 12f;
+			vlg.childControlWidth = true;
+			vlg.childControlHeight = true;
+			vlg.childForceExpandWidth = true;
+			vlg.childForceExpandHeight = false;
+
+			// Başlık Satırı
+			GameObject hdr = new GameObject("Header", typeof(RectTransform), typeof(LayoutElement));
+			hdr.transform.SetParent(card.transform, false);
+			hdr.GetComponent<LayoutElement>().minHeight = 38f;
+			GameObject hdrTxt = new GameObject("Title", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+			hdrTxt.transform.SetParent(hdr.transform, false);
+			StretchFull(hdrTxt.GetComponent<RectTransform>());
+			TextMeshProUGUI hTmp = hdrTxt.GetComponent<TextMeshProUGUI>();
+			if (_sharedFont != null) hTmp.font = _sharedFont;
+			hTmp.text = title;
+			hTmp.fontSize = 26f;
+			hTmp.fontStyle = FontStyles.Bold;
+			hTmp.alignment = TextAlignmentOptions.MidlineLeft;
+			hTmp.color = accentColor;
+
+			// 6x6 ve 7x7 Yan Yana Kutular
+			GameObject row = new GameObject("ModesRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+			row.transform.SetParent(card.transform, false);
+			row.GetComponent<LayoutElement>().minHeight = 126f;
+			HorizontalLayoutGroup rh = row.GetComponent<HorizontalLayoutGroup>();
+			rh.spacing = 14f;
+			rh.childControlWidth = true;
+			rh.childControlHeight = true;
+			rh.childForceExpandWidth = true;
+			rh.childForceExpandHeight = true;
+
+			bool isLight = theme.Id == "daylight";
+			Color subBg = isLight ? new Color(0.88f, 0.83f, 0.76f, 0.95f) : new Color(0.08f, 0.07f, 0.11f, 0.72f);
+			Color primaryText = theme.ButtonText;
+			Color mutedText = isLight ? new Color(0.36f, 0.32f, 0.35f, 1f) : new Color(0.78f, 0.82f, 0.88f, 0.92f);
+
+			(string sizeLabel, int solved, float bestTime)[] list = { modeA, modeB };
+			foreach (var m in list)
+			{
+				GameObject sub = new GameObject($"Box_{m.sizeLabel}", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline));
+				sub.transform.SetParent(row.transform, false);
+				RoundedSpriteProvider.Apply(sub.GetComponent<Image>(), subBg, 14);
+				Outline sol = sub.GetComponent<Outline>();
+				sol.effectColor = new Color(accentColor.r, accentColor.g, accentColor.b, 0.35f);
+				sol.effectDistance = new Vector2(1.5f, 1.5f);
+
+				GameObject szObj = new GameObject("SizeBadge", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+				szObj.transform.SetParent(sub.transform, false);
+				RectTransform szRt = szObj.GetComponent<RectTransform>();
+				szRt.anchorMin = new Vector2(0f, 0.68f);
+				szRt.anchorMax = new Vector2(1f, 0.96f);
+				szRt.offsetMin = Vector2.zero;
+				szRt.offsetMax = Vector2.zero;
+				TextMeshProUGUI szTmp = szObj.GetComponent<TextMeshProUGUI>();
+				if (_sharedFont != null) szTmp.font = _sharedFont;
+				szTmp.text = m.sizeLabel;
+				szTmp.fontSize = 22f;
+				szTmp.fontStyle = FontStyles.Bold;
+				szTmp.alignment = TextAlignmentOptions.Center;
+				szTmp.color = accentColor;
+
+				GameObject numObj = new GameObject("SolvedCount", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+				numObj.transform.SetParent(sub.transform, false);
+				RectTransform nRt = numObj.GetComponent<RectTransform>();
+				nRt.anchorMin = new Vector2(0f, 0.30f);
+				nRt.anchorMax = new Vector2(1f, 0.72f);
+				nRt.offsetMin = Vector2.zero;
+				nRt.offsetMax = Vector2.zero;
+				TextMeshProUGUI nTmp = numObj.GetComponent<TextMeshProUGUI>();
+				if (_sharedFont != null) nTmp.font = _sharedFont;
+				nTmp.text = tr ? $"{m.solved} Çözüm" : $"{m.solved} Solved";
+				nTmp.fontSize = 28f;
+				nTmp.fontStyle = FontStyles.Bold;
+				nTmp.alignment = TextAlignmentOptions.Center;
+				nTmp.color = primaryText;
+
+				GameObject bestObj = new GameObject("BestTime", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+				bestObj.transform.SetParent(sub.transform, false);
+				RectTransform bRt = bestObj.GetComponent<RectTransform>();
+				bRt.anchorMin = new Vector2(0f, 0.04f);
+				bRt.anchorMax = new Vector2(1f, 0.32f);
+				bRt.offsetMin = Vector2.zero;
+				bRt.offsetMax = Vector2.zero;
+				TextMeshProUGUI bTmp = bestObj.GetComponent<TextMeshProUGUI>();
+				if (_sharedFont != null) bTmp.font = _sharedFont;
+				string bestStr = m.bestTime > 0.1f ? StatsSaveService.FormatDuration(m.bestTime) : "--:--";
+				bTmp.text = tr ? $"En Hızlı: {bestStr}" : $"Best: {bestStr}";
+				bTmp.fontSize = 20f;
+				bTmp.alignment = TextAlignmentOptions.Center;
+				bTmp.color = mutedText;
+			}
+		}
+
+		private void AddSolvedWordsChipGrid(List<string> words)
+		{
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			int maxShow = Mathf.Min(15, words.Count);
+			GameObject gridObj = new GameObject("SolvedWordsGrid", typeof(RectTransform), typeof(GridLayoutGroup), typeof(LayoutElement));
+			gridObj.transform.SetParent(_statsContentRoot, false);
+			int rows = Mathf.CeilToInt(maxShow / 3f);
+			gridObj.GetComponent<LayoutElement>().minHeight = rows * 52f + Mathf.Max(0, rows - 1) * 10f;
+
+			GridLayoutGroup grid = gridObj.GetComponent<GridLayoutGroup>();
+			grid.cellSize = new Vector2(260f, 50f);
+			grid.spacing = new Vector2(10f, 10f);
+			grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+			grid.constraintCount = 3;
+			grid.childAlignment = TextAnchor.UpperCenter;
+
+			for (int i = 0; i < maxShow; i++)
+			{
+				GameObject chip = new GameObject($"WordChip_{i}", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline));
+				chip.transform.SetParent(gridObj.transform, false);
+				RoundedSpriteProvider.Apply(chip.GetComponent<Image>(), Color.Lerp(theme.BarBg, theme.ButtonBg, 0.6f), 12);
+				Outline ol = chip.GetComponent<Outline>();
+				ol.effectColor = new Color(theme.ButtonBorder.r, theme.ButtonBorder.g, theme.ButtonBorder.b, 0.45f);
+				ol.effectDistance = new Vector2(1.5f, 1.5f);
+
+				GameObject tObj = new GameObject("Text", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+				tObj.transform.SetParent(chip.transform, false);
+				StretchFull(tObj.GetComponent<RectTransform>());
+				TextMeshProUGUI tmp = tObj.GetComponent<TextMeshProUGUI>();
+				if (_sharedFont != null) tmp.font = _sharedFont;
+				tmp.text = words[i];
+				tmp.fontSize = 22f;
+				tmp.fontStyle = FontStyles.Bold;
+				tmp.alignment = TextAlignmentOptions.Center;
+				tmp.color = theme.ButtonText;
+				tmp.enableAutoSizing = true;
+				tmp.fontSizeMin = 15f;
+				tmp.fontSizeMax = 22f;
+			}
 		}
 
 		private void AddWordleDistributionBlock(string title, int played, int won, int streak, int bestStreak, int[] dist)
@@ -1431,9 +1673,17 @@ namespace Queens.UI
 			int winRate = played > 0 ? Mathf.RoundToInt((won / (float)played) * 100f) : 0;
 			AddStatsSectionHeader(title);
 			bool tr = ThemeManager.IsTurkish;
-			AddStatsTextBlock(tr
-				? $"Oynanan: {played}   |   Kazanılan: {won} (%{winRate})   |   Seri: {streak} (Rekor: {bestStreak})"
-				: $"Played: {played}   |   Won: {won} ({winRate}%)   |   Streak: {streak} (Best: {bestStreak})");
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			bool isLight = theme.Id == "daylight";
+			Color greenAccent = isLight ? new Color(0.10f, 0.50f, 0.26f, 1f) : new Color(0.42f, 0.86f, 0.58f, 1f);
+			Color orangeAccent = isLight ? new Color(0.72f, 0.34f, 0.08f, 1f) : new Color(0.95f, 0.65f, 0.36f, 1f);
+			AddStatsKpiRow(new (string label, string val, Color accent)[]
+			{
+				(tr ? "OYNANAN" : "PLAYED", played.ToString(), theme.ButtonText),
+				(tr ? "KAZANMA" : "WIN %", $"%{winRate}", greenAccent),
+				(tr ? "SERİ" : "STREAK", streak.ToString(), theme.AccentText),
+				(tr ? "REKOR" : "BEST", bestStreak.ToString(), orangeAccent)
+			});
 
 			if (dist == null || dist.Length == 0) return;
 
@@ -1474,8 +1724,10 @@ namespace Queens.UI
 			numTmp.text = guessNum.ToString();
 			numTmp.fontSize = 24f;
 			numTmp.fontStyle = FontStyles.Bold;
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			bool isLight = theme.Id == "daylight";
 			numTmp.alignment = TextAlignmentOptions.Center;
-			numTmp.color = new Color(0.94f, 0.96f, 0.99f, 1f);
+			numTmp.color = theme.ButtonText;
 
 			// Yatay Çubuk (Bar) — sayı büyüklüğüne göre belirgin şekilde uzar
 			float ratio = count > 0 ? count / (float)maxVal : 0f;
@@ -1487,9 +1739,10 @@ namespace Queens.UI
 			barLe.minWidth = barWidth;
 			barLe.preferredWidth = barWidth;
 			barObj.GetComponent<RectTransform>().sizeDelta = new Vector2(barWidth, 34f);
+			Color emptyBarCol = isLight ? new Color(0.84f, 0.79f, 0.72f, 1f) : new Color(0.20f, 0.17f, 0.24f, 1f);
 			RoundedSpriteProvider.Apply(
 				barObj.GetComponent<Image>(),
-				count > 0 ? new Color(0.85f, 0.51f, 0.17f, 1f) : new Color(0.20f, 0.17f, 0.24f, 1f),
+				count > 0 ? new Color(0.85f, 0.51f, 0.17f, 1f) : emptyBarCol,
 				8);
 
 			GameObject countObj = new GameObject("Count", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
@@ -1506,7 +1759,7 @@ namespace Queens.UI
 			countTmp.fontSize = 22f;
 			countTmp.fontStyle = FontStyles.Bold;
 			countTmp.alignment = TextAlignmentOptions.MidlineRight;
-			countTmp.color = Color.white;
+			countTmp.color = count > 0 ? Color.white : theme.ButtonText;
 		}
 
 		private void AddStatsSectionHeader(string title)
@@ -1520,7 +1773,7 @@ namespace Queens.UI
 			tmp.text = title;
 			tmp.fontSize = 28f;
 			tmp.fontStyle = FontStyles.Bold;
-			tmp.color = new Color(0.95f, 0.80f, 0.48f, 1f);
+			tmp.color = ThemeManager.CurrentTheme.AccentText;
 		}
 
 		private void AddStatsTextBlock(string content)
@@ -1533,7 +1786,7 @@ namespace Queens.UI
 			tmp.text = content;
 			tmp.fontSize = 24f;
 			tmp.textWrappingMode = TextWrappingModes.Normal;
-			tmp.color = new Color(0.92f, 0.94f, 0.98f, 1f);
+			tmp.color = ThemeManager.CurrentTheme.ButtonText;
 		}
 
 		private GameObject CreateOverlayPanel(string name, Transform parent, Color bgColor)
@@ -1614,7 +1867,7 @@ namespace Queens.UI
 			mr.anchorMax = Vector2.one;
 			mr.offsetMin = new Vector2(-300f, -400f);
 			mr.offsetMax = new Vector2(300f, 400f);
-			_modeSelectModal.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.72f);
+			_modeSelectModal.GetComponent<Image>().color = Color.clear;
 			Button bgBtn = _modeSelectModal.GetComponent<Button>();
 			bgBtn.transition = Selectable.Transition.None;
 			bgBtn.onClick.AddListener(() => _modeSelectModal.SetActive(false));
@@ -1624,12 +1877,12 @@ namespace Queens.UI
 			RectTransform cr = card.GetComponent<RectTransform>();
 			cr.anchorMin = new Vector2(0.5f, 0.5f);
 			cr.anchorMax = new Vector2(0.5f, 0.5f);
-			cr.sizeDelta = new Vector2(640f, 520f);
+			cr.sizeDelta = new Vector2(780f, 640f);
 			ThemePalette theme = ThemeManager.CurrentTheme;
-			RoundedSpriteProvider.Apply(card.GetComponent<Image>(), theme.BarBg, 22);
+			RoundedSpriteProvider.Apply(card.GetComponent<Image>(), theme.BarBg, 24);
 			Outline co = card.GetComponent<Outline>();
 			co.effectColor = theme.ButtonBorder;
-			co.effectDistance = new Vector2(3f, 3f);
+			co.effectDistance = new Vector2(3.5f, 3.5f);
 
 			GameObject titleObj = new GameObject("Title", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
 			titleObj.transform.SetParent(card.transform, false);
@@ -1637,17 +1890,17 @@ namespace Queens.UI
 			trt.anchorMin = new Vector2(0f, 1f);
 			trt.anchorMax = new Vector2(1f, 1f);
 			trt.pivot = new Vector2(0.5f, 1f);
-			trt.anchoredPosition = new Vector2(0f, -24f);
-			trt.sizeDelta = new Vector2(-120f, 70f);
+			trt.anchoredPosition = new Vector2(0f, -28f);
+			trt.sizeDelta = new Vector2(-180f, 82f);
 			_modeSelectTitle = titleObj.GetComponent<TextMeshProUGUI>();
 			if (_sharedFont != null) _modeSelectTitle.font = _sharedFont;
-			_modeSelectTitle.fontSize = 34f;
+			_modeSelectTitle.fontSize = 40f;
 			_modeSelectTitle.fontStyle = FontStyles.Bold;
 			_modeSelectTitle.alignment = TextAlignmentOptions.Center;
 			_modeSelectTitle.color = theme.AccentText;
 
-			CreateHubButton(card.transform, "CloseModeBtn", "X", new Vector2(1f, 1f), new Vector2(-50f, -50f), new Vector2(68f, 68f), () => _modeSelectModal.SetActive(false));
-			_modeSelectBackBtn = CreateHubButton(card.transform, "BackModeBtn", "<", new Vector2(0f, 1f), new Vector2(54f, -50f), new Vector2(68f, 68f), () => _modeSelectBackAction?.Invoke());
+			CreateHubButton(card.transform, "CloseModeBtn", "X", new Vector2(1f, 1f), new Vector2(-56f, -56f), new Vector2(80f, 80f), () => _modeSelectModal.SetActive(false));
+			_modeSelectBackBtn = CreateHubButton(card.transform, "BackModeBtn", "<", new Vector2(0f, 1f), new Vector2(56f, -56f), new Vector2(80f, 80f), () => _modeSelectBackAction?.Invoke());
 
 			GameObject listObj = new GameObject("OptionsList", typeof(RectTransform), typeof(VerticalLayoutGroup));
 			listObj.transform.SetParent(card.transform, false);
@@ -1655,10 +1908,10 @@ namespace Queens.UI
 			RectTransform lr = listObj.GetComponent<RectTransform>();
 			lr.anchorMin = new Vector2(0f, 0f);
 			lr.anchorMax = new Vector2(1f, 1f);
-			lr.offsetMin = new Vector2(50f, 40f);
-			lr.offsetMax = new Vector2(-50f, -110f);
+			lr.offsetMin = new Vector2(56f, 48f);
+			lr.offsetMax = new Vector2(-56f, -124f);
 			VerticalLayoutGroup vlg = listObj.GetComponent<VerticalLayoutGroup>();
-			vlg.spacing = 18f;
+			vlg.spacing = 22f;
 			vlg.childAlignment = TextAnchor.MiddleCenter;
 			vlg.childControlWidth = true;
 			vlg.childControlHeight = true;
@@ -1694,13 +1947,15 @@ namespace Queens.UI
 
 			foreach (var opt in options)
 			{
-				GameObject btnObj = CreateHubButton(_modeSelectListRoot, "ModeOptBtn", opt.label, Vector2.zero, Vector2.zero, new Vector2(0f, 92f), () =>
+				GameObject btnObj = CreateHubButton(_modeSelectListRoot, "ModeOptBtn", opt.label, Vector2.zero, Vector2.zero, new Vector2(0f, 122f), () =>
 				{
 					opt.onClick?.Invoke();
 				});
+				TextMeshProUGUI bTmp = btnObj.GetComponentInChildren<TextMeshProUGUI>(true);
+				if (bTmp != null) bTmp.fontSize = 36f;
 				LayoutElement le = btnObj.AddComponent<LayoutElement>();
-				le.preferredHeight = 92f;
-				le.minHeight = 84f;
+				le.preferredHeight = 122f;
+				le.minHeight = 112f;
 			}
 
 			_modeSelectModal.transform.SetAsLastSibling();
@@ -1714,9 +1969,23 @@ namespace Queens.UI
 				tr ? "QUEENS - Boyut Seç" : "QUEENS - Select Size",
 				new (string, System.Action)[]
 				{
-					("6 x 6", () => { _modeSelectModal.SetActive(false); _queens6Btn?.onClick.Invoke(); }),
-					("7 x 7", () => { _modeSelectModal.SetActive(false); _queens7Btn?.onClick.Invoke(); })
+					("6 x 6", () => OpenQueensDifficultyModal(6)),
+					("7 x 7", () => OpenQueensDifficultyModal(7))
 				});
+		}
+
+		private void OpenQueensDifficultyModal(int boardSize)
+		{
+			bool tr = ThemeManager.IsTurkish;
+			ShowModeSelectModal(
+				$"QUEENS {boardSize}x{boardSize} - " + (tr ? "Zorluk" : "Difficulty"),
+				new (string, System.Action)[]
+				{
+					(tr ? "Kolay" : "Easy", () => { _modeSelectModal.SetActive(false); gameController?.StartGameWithDifficulty(boardSize, QueensDifficulty.Easy); }),
+					(tr ? "Orta" : "Medium", () => { _modeSelectModal.SetActive(false); gameController?.StartGameWithDifficulty(boardSize, QueensDifficulty.Medium); }),
+					(tr ? "Zor" : "Hard", () => { _modeSelectModal.SetActive(false); gameController?.StartGameWithDifficulty(boardSize, QueensDifficulty.Hard); })
+				},
+				OpenQueensSelectModal);
 		}
 
 		private void OpenPatchesSizeModal()
@@ -1933,10 +2202,13 @@ namespace Queens.UI
 			if (_queensHintDismissOverlay != null)
 			{
 				bool isConflict = gameController != null && gameController.IsShowingConflictWarning;
+				bool isNoMistake = (!string.IsNullOrEmpty(reasonEn) && reasonEn.Contains("0 mistakes")) ||
+								   (!string.IsNullOrEmpty(reasonTr) && reasonTr.Contains("hata yok"));
+				bool blockWithOverlay = !isConflict && !isNoMistake;
 				Image ovImg = _queensHintDismissOverlay.GetComponent<Image>();
 				if (ovImg != null) ovImg.color = Color.clear;
-				_queensHintDismissOverlay.SetActive(!isConflict);
-				if (!isConflict) _queensHintDismissOverlay.transform.SetAsLastSibling();
+				_queensHintDismissOverlay.SetActive(blockWithOverlay);
+				if (blockWithOverlay) _queensHintDismissOverlay.transform.SetAsLastSibling();
 			}
 			_queensHintBoxObj.transform.SetAsLastSibling();
 			_queensHintText.text = ThemeManager.IsTurkish ? reasonTr : reasonEn;
@@ -1966,7 +2238,9 @@ namespace Queens.UI
 				bool tr = ThemeManager.IsTurkish;
 				string prefix = gameController.IsDailyMode ? (tr ? "Günlük Queens" : "Daily Queens") : "Queens";
 				int sz = gameController.CurrentBoardSize;
-				_queensSubtitleText.text = $"{prefix} • {sz}x{sz}";
+				QueensDifficulty qd = gameController.CurrentDifficulty;
+				string diffStr = qd == QueensDifficulty.Easy ? (tr ? "Kolay" : "Easy") : (qd == QueensDifficulty.Hard ? (tr ? "Zor" : "Hard") : (tr ? "Orta" : "Medium"));
+				_queensSubtitleText.text = $"{prefix} • {sz}x{sz} {diffStr}";
 				_queensSubtitleText.color = ThemeManager.CurrentTheme.AccentText;
 			}
 			inGamePanel.SetActive(true);

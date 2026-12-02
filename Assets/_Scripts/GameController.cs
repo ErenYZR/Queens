@@ -31,6 +31,7 @@ namespace Queens.Controller
 		public event Action OnHintCleared;
 
 		public bool IsDailyMode => _isDailyMode;
+		public QueensDifficulty CurrentDifficulty => _currentDifficulty;
 		public int CurrentBoardSize => _board != null ? _board.Size : (_currentModeConfig != null ? _currentModeConfig.boardSize : 6);
 		public bool IsShowingConflictWarning => _showingConflictWarning;
 		public string DailyDateKey => _dailyDateKey;
@@ -90,6 +91,7 @@ namespace Queens.Controller
 		private float _levelStartTime;
 		private float _accumulatedElapsed;
 		private bool _isTimerPaused;
+		private QueensDifficulty _currentDifficulty = QueensDifficulty.Medium;
 
 		private void Awake()
 		{
@@ -142,6 +144,46 @@ namespace Queens.Controller
 			OnMenuRequested?.Invoke();
 		}
 
+		public void StartGameWithDifficulty(int boardSize, QueensDifficulty difficulty)
+		{
+			LevelConfig cfg = null;
+			if (modeSelections != null)
+			{
+				foreach (var sel in modeSelections)
+				{
+					if (sel.modeConfig != null && sel.modeConfig.boardSize == boardSize)
+					{
+						cfg = sel.modeConfig;
+						break;
+					}
+				}
+			}
+			if (cfg == null) return;
+
+			_currentDifficulty = difficulty;
+			if (difficulty == QueensDifficulty.Medium)
+			{
+				StartGameMode(cfg);
+				return;
+			}
+
+			_isDailyMode = false;
+			_currentModeConfig = cfg;
+			_isLoadingFromPool = false;
+			_isGameWon = false;
+
+			if (boardGridLayout != null)
+			{
+				boardGridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+				boardGridLayout.constraintCount = _currentModeConfig.boardSize;
+			}
+
+			LevelData lvl = LevelPoolManager.GenerateImmediate(_currentModeConfig, difficulty);
+			if (lvl != null)
+				LoadLevel(lvl);
+			OnGameStarted?.Invoke();
+		}
+
 		private void StartGameMode(LevelConfig selectedConfig)
 		{
 			_isDailyMode = false;
@@ -172,7 +214,7 @@ namespace Queens.Controller
 			}
 		}
 
-		public void StartDailyMode(int boardSize, string dateKey, int seed)
+		public void StartDailyMode(int boardSize, string dateKey, int seed, QueensDifficulty difficulty = QueensDifficulty.Medium)
 		{
 			LevelConfig cfg = null;
 			if (modeSelections != null)
@@ -189,8 +231,9 @@ namespace Queens.Controller
 			if (cfg == null) return;
 
 			_isDailyMode = true;
+			_currentDifficulty = difficulty;
 			_dailyDateKey = dateKey;
-			_dailyModeKey = $"queens_{boardSize}";
+			_dailyModeKey = "queens_daily";
 			_currentModeConfig = cfg;
 			_isLoadingFromPool = false;
 			_isGameWon = false;
@@ -201,22 +244,26 @@ namespace Queens.Controller
 				boardGridLayout.constraintCount = _currentModeConfig.boardSize;
 			}
 
-			OnGameStarted?.Invoke();
-
 			ActiveQueensSession saved = SessionSaveService.GetQueensSession(boardSize, isDaily: true);
 			if (saved.hasActiveGame && saved.dateKey == dateKey && saved.regionGrid != null && saved.regionGrid.Length == boardSize * boardSize)
 			{
-				LevelData restored = ScriptableObject.CreateInstance<LevelData>();
-				restored.gridSize = saved.boardSize;
-				restored.regionGrid = (int[])saved.regionGrid.Clone();
-				restored.solutionQueens = new List<Vector2Int>(saved.solutionQueens);
-				LoadLevel(restored, saved.cellStates, saved.elapsedSeconds);
+				LevelBlueprint bpCheck = new LevelBlueprint(saved.boardSize);
+				System.Array.Copy(saved.regionGrid, bpCheck.RegionGrid, saved.regionGrid.Length);
+				if (HumanLogicSolver.FindUpToTwoSolutions(bpCheck, out var verifiedSol, out _) == 1)
+				{
+					LevelData restored = ScriptableObject.CreateInstance<LevelData>();
+					restored.gridSize = saved.boardSize;
+					restored.regionGrid = (int[])saved.regionGrid.Clone();
+					restored.solutionQueens = verifiedSol ?? new List<Vector2Int>(saved.solutionQueens);
+					LoadLevel(restored, saved.cellStates, saved.elapsedSeconds);
+					OnGameStarted?.Invoke();
+					return;
+				}
 			}
-			else
-			{
-				LevelData dailyLevel = LevelPoolManager.GenerateDeterministic(_currentModeConfig, seed);
-				LoadLevel(dailyLevel);
-			}
+
+			LevelData dailyLevel = LevelPoolManager.GenerateDeterministic(_currentModeConfig, seed, _currentDifficulty);
+			LoadLevel(dailyLevel);
+			OnGameStarted?.Invoke();
 		}
 
 		public bool OpenCompletedDailyQueens(DailyPuzzleResult res)
@@ -238,6 +285,12 @@ namespace Queens.Controller
 
 			LoadLevel(completedLevel, res.boardStates, 0f);
 			_isGameWon = true;
+			if (!string.IsNullOrEmpty(res.scoreSummary))
+			{
+				string[] parts = res.scoreSummary.Split(':');
+				if (parts.Length == 2 && int.TryParse(parts[0], out int mins) && int.TryParse(parts[1], out int secs))
+					_finalElapsed = mins * 60 + secs;
+			}
 			_usedHintInCurrentLevel = res.usedHint;
 			_usedCheckInCurrentLevel = res.usedCheck;
 
@@ -253,6 +306,14 @@ namespace Queens.Controller
 
 		public void LoadNextLevel()
 		{
+			if (_currentDifficulty != QueensDifficulty.Medium && _currentModeConfig != null)
+			{
+				_isGameWon = false;
+				LevelData lvl = LevelPoolManager.GenerateImmediate(_currentModeConfig, _currentDifficulty);
+				if (lvl != null) LoadLevel(lvl);
+				OnGameStarted?.Invoke();
+				return;
+			}
 			OnGameStarted?.Invoke();
 			LoadLevelFromPool();
 		}
@@ -827,8 +888,10 @@ namespace Queens.Controller
 			if (_isGameWon || _board == null || _currentLevelData == null) return;
 
 			_isGameWon = true;
-			float delta = Mathf.Max(0f, Time.realtimeSinceStartup - _levelStartTime);
+			float delta = (!_isTimerPaused && _levelStartTime > 0f) ? Mathf.Max(0f, Time.realtimeSinceStartup - _levelStartTime) : 0f;
 			_finalElapsed = _accumulatedElapsed + delta;
+			_isTimerPaused = true;
+			_levelStartTime = 0f;
 			StatsSaveService.AddPlayTime(delta);
 			StatsSaveService.Save();
 			if (_isDailyMode)

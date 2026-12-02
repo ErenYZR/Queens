@@ -31,6 +31,65 @@ namespace Queens.UI
 	public static class WordGameUIHelper
 	{
 		private static TMP_FontAsset _cachedBoldFont;
+		private static Sprite _cachedGearSprite;
+
+		public static Sprite GetGearSprite()
+		{
+			if (_cachedGearSprite != null) return _cachedGearSprite;
+			const int size = 64;
+			Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+			tex.wrapMode = TextureWrapMode.Clamp;
+			tex.filterMode = FilterMode.Bilinear;
+			Color[] pixels = new Color[size * size];
+			float cx = (size - 1) * 0.5f;
+			float cy = (size - 1) * 0.5f;
+
+			for (int y = 0; y < size; y++)
+			{
+				for (int x = 0; x < size; x++)
+				{
+					float dx = x - cx;
+					float dy = y - cy;
+					float r = Mathf.Sqrt(dx * dx + dy * dy);
+					float angle = Mathf.Atan2(dy, dx);
+					float toothWave = Mathf.Cos(angle * 8f);
+					float outerR = 20.5f + Mathf.Clamp(toothWave * 4.2f, -3.2f, 3.8f);
+					float innerHoleR = 8.2f;
+
+					float outerAlpha = Mathf.Clamp01(outerR - r + 0.8f);
+					float innerAlpha = Mathf.Clamp01(r - innerHoleR + 0.8f);
+					float a = outerAlpha * innerAlpha;
+					pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+				}
+			}
+			tex.SetPixels(pixels);
+			tex.Apply();
+			_cachedGearSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+			return _cachedGearSprite;
+		}
+
+		public static void ApplyGearIcon(GameObject btnObj, float iconSize = 46f)
+		{
+			if (btnObj == null) return;
+			TextMeshProUGUI tmp = btnObj.GetComponentInChildren<TextMeshProUGUI>(true);
+			if (tmp != null) tmp.text = string.Empty;
+
+			Transform existing = btnObj.transform.Find("GearIcon");
+			GameObject iconObj = existing != null ? existing.gameObject : new GameObject("GearIcon", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+			if (existing == null) iconObj.transform.SetParent(btnObj.transform, false);
+
+			RectTransform rt = iconObj.GetComponent<RectTransform>();
+			rt.anchorMin = new Vector2(0.5f, 0.5f);
+			rt.anchorMax = new Vector2(0.5f, 0.5f);
+			rt.pivot = new Vector2(0.5f, 0.5f);
+			rt.anchoredPosition = Vector2.zero;
+			rt.sizeDelta = new Vector2(iconSize, iconSize);
+
+			Image img = iconObj.GetComponent<Image>();
+			img.sprite = GetGearSprite();
+			img.color = ThemeManager.CurrentTheme.ButtonText;
+			img.raycastTarget = false;
+		}
 
 		public static TMP_FontAsset GetSharedBoldFont(TMP_FontAsset fallback = null)
 		{
@@ -760,9 +819,17 @@ namespace Queens.UI
 				}
 				if (bodyTmp != null)
 				{
+					RectTransform cardRt = card.GetComponent<RectTransform>();
+					if (cardRt != null)
+						cardRt.sizeDelta = new Vector2(920f, isPatches ? 1180f : 1040f);
+
 					RectTransform bRect = bodyTmp.GetComponent<RectTransform>();
 					float topOffset = isWordle ? -256f : (isMiddle ? -358f : (isPatches ? -512f : (isQueens ? -432f : (isLadder ? -440f : -120f))));
+					bRect.offsetMin = new Vector2(48f, 136f);
 					bRect.offsetMax = new Vector2(-48f, topOffset);
+					bodyTmp.enableAutoSizing = true;
+					bodyTmp.fontSizeMin = 20f;
+					bodyTmp.fontSizeMax = 26f;
 				}
 
 				if (titleTmp != null)

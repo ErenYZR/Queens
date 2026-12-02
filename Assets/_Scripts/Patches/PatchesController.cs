@@ -332,22 +332,28 @@ namespace Queens.Patches.Controller
 				WordGameUIHelper.ShowHowToPlay(transform, GameHowToType.Patches, _sharedFont);
 			}, 34f);
 
-			WordGameUIHelper.CreateStyledButton(topBar.transform, "InGameSettingsBtn", "Ayar", _sharedFont, new Vector2(1f, 0.5f), new Vector2(-76f, 0f), new Vector2(104f, 92f), () => OnSettingsRequested?.Invoke(), 26f);
+			GameObject pSetBtn = WordGameUIHelper.CreateStyledButton(topBar.transform, "InGameSettingsBtn", "", _sharedFont, new Vector2(1f, 0.5f), new Vector2(-76f, 0f), new Vector2(104f, 92f), () => OnSettingsRequested?.Invoke(), 26f);
+			WordGameUIHelper.ApplyGearIcon(pSetBtn, 46f);
 
 			// 1b. Mod Alt Başlığı (Patches • 6x6 Zor)
-			GameObject subObj = new GameObject("ModeSubtitle", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+			GameObject subObj = new GameObject("ModeSubtitle", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI), typeof(Shadow));
 			subObj.transform.SetParent(transform, false);
 			RectTransform subRt = subObj.GetComponent<RectTransform>();
 			subRt.anchorMin = new Vector2(0.5f, 0.875f);
 			subRt.anchorMax = new Vector2(0.5f, 0.875f);
-			subRt.sizeDelta = new Vector2(680f, 44f);
+			subRt.sizeDelta = new Vector2(780f, 64f);
 			_modeSubtitleText = subObj.GetComponent<TextMeshProUGUI>();
 			if (_sharedFont != null) _modeSubtitleText.font = _sharedFont;
-			_modeSubtitleText.fontSize = 26f;
+			_modeSubtitleText.fontSize = 42f;
 			_modeSubtitleText.fontStyle = FontStyles.Bold;
 			_modeSubtitleText.alignment = TextAlignmentOptions.Center;
 			_modeSubtitleText.color = ThemeManager.CurrentTheme.AccentText;
+			_modeSubtitleText.outlineWidth = 0.28f;
+			_modeSubtitleText.outlineColor = new Color32(10, 8, 16, 255);
 			_modeSubtitleText.raycastTarget = false;
+			Shadow subSh = subObj.GetComponent<Shadow>();
+			subSh.effectColor = new Color(0f, 0f, 0f, 0.75f);
+			subSh.effectDistance = new Vector2(0f, -3f);
 
 			// 2. Tahta Çerçevesi + Grid + Yama Overlay + Sayı Katmanı + Önizleme Metin Katmanı (en üstte)
 			GameObject frameObj = new GameObject("BoardFrame", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline), typeof(Shadow));
@@ -1191,7 +1197,8 @@ namespace Queens.Patches.Controller
 			{
 				ShowHintBox(
 					"Harika, hiç hata yok!",
-					"You made 0 mistakes!");
+					"You made 0 mistakes!",
+					false);
 			}
 		}
 

@@ -412,7 +412,8 @@ namespace Queens.Wordle.Controller
 				Queens.UI.WordGameUIHelper.ShowHowToPlay(transform, Queens.UI.GameHowToType.Wordle, _sharedFont);
 			});
 
-			CreateHeaderButton(topBar.transform, "InGameSettingsBtn", "Ayar", new Vector2(1f, 0.5f), new Vector2(-76f, 0f), new Vector2(104f, 96f), () => OnSettingsRequested?.Invoke());
+			GameObject wSetBtn = CreateHeaderButton(topBar.transform, "InGameSettingsBtn", "", new Vector2(1f, 0.5f), new Vector2(-76f, 0f), new Vector2(104f, 96f), () => OnSettingsRequested?.Invoke());
+			Queens.UI.WordGameUIHelper.ApplyGearIcon(wSetBtn, 46f);
 
 			// 2. Durum / Bildirim Yazısı (Oyun bitince kalıcı olur ve tıklanabilir)
 			GameObject statusObj = new GameObject("StatusToast", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(CanvasGroup), typeof(Button));
@@ -461,15 +462,15 @@ namespace Queens.Wordle.Controller
 			vGrid.childForceExpandHeight = true;
 
 			// 4. Tahminlerin Altındaki "Onayla" Butonu ile Oyun Sonu "Yeni Kelime" Butonu
-			_submitButtonObj = CreateHeaderButton(transform, "SubmitWordButton", "ONAYLA", new Vector2(0.5f, 0.355f), Vector2.zero, new Vector2(460f, 108f), OnSubmitPressed);
+			_submitButtonObj = CreateHeaderButton(transform, "SubmitWordButton", "ONAYLA", new Vector2(0.5f, 0f), new Vector2(0f, 585f), new Vector2(460f, 92f), OnSubmitPressed);
 			_submitButton = _submitButtonObj.GetComponent<Button>();
 			_submitInnerImage = _submitButtonObj.transform.Find("Inner")?.GetComponent<Image>();
 			_submitButtonText = _submitButtonObj.GetComponentInChildren<TextMeshProUGUI>();
 
-			_newGameButtonObj = CreateHeaderButton(transform, "NewWordButton", "Yeni Kelime / New Word", new Vector2(0.5f, 0.355f), Vector2.zero, new Vector2(480f, 104f), () => StartNewGame(_currentLanguage, _wordLength));
+			_newGameButtonObj = CreateHeaderButton(transform, "NewWordButton", "Yeni Kelime / New Word", new Vector2(0.5f, 0f), new Vector2(0f, 585f), new Vector2(480f, 92f), () => StartNewGame(_currentLanguage, _wordLength));
 			_newGameButtonObj.SetActive(false);
 
-			_dailyShareButtonObj = CreateHeaderButton(transform, "DailyShareWordleBtn", "Paylaş / Share", new Vector2(0.5f, 0.355f), Vector2.zero, new Vector2(440f, 104f), () =>
+			_dailyShareButtonObj = CreateHeaderButton(transform, "DailyShareWordleBtn", "Paylaş / Share", new Vector2(0.5f, 0f), new Vector2(0f, 585f), new Vector2(440f, 92f), () =>
 			{
 				if (!string.IsNullOrEmpty(_lastShareText))
 				{
@@ -568,9 +569,45 @@ namespace Queens.Wordle.Controller
 			_tiles = new WordleTileView[MaxRows, wordLength];
 			_rowRects = new RectTransform[MaxRows];
 
-			float fontSize = wordLength == 5 ? 54f : (wordLength == 6 ? 46f : 40f);
 			float spacing = wordLength == 7 ? 10f : 12f;
-			_gridContainerRect.sizeDelta = new Vector2(wordLength >= 6 ? 780f : 640f, 740f);
+
+			RectTransform panelRect = transform as RectTransform;
+			if (panelRect == null || panelRect.rect.height < 100f)
+				panelRect = transform.parent as RectTransform;
+			float totalW = (panelRect != null && panelRect.rect.width > 100f) ? panelRect.rect.width : 1080f;
+			float totalH = (panelRect != null && panelRect.rect.height > 100f) ? panelRect.rect.height : 1920f;
+
+			float kbH = Mathf.Min(435f, totalH * 0.27f);
+			float kbBottom = Mathf.Min(92f, totalH * 0.048f);
+			if (_keyboardView != null)
+			{
+				RectTransform kbRt = _keyboardView.GetComponent<RectTransform>();
+				kbRt.anchoredPosition = new Vector2(0f, kbBottom);
+				kbRt.sizeDelta = new Vector2(-16f, kbH);
+			}
+
+			float actionY = kbBottom + kbH + 58f;
+			if (_submitButtonObj != null) _submitButtonObj.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, actionY);
+			if (_newGameButtonObj != null) _newGameButtonObj.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, actionY);
+			if (_dailyShareButtonObj != null) _dailyShareButtonObj.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, actionY);
+
+			float gridTop = totalH - 166f;
+			float gridBottom = kbBottom + kbH + 118f;
+			float availH = Mathf.Max(220f, gridTop - gridBottom);
+			float availW = Mathf.Min(wordLength >= 6 ? 780f : 640f, totalW * 0.88f);
+
+			float tileFromW = Mathf.Floor((availW - (wordLength - 1) * spacing) / wordLength);
+			float tileFromH = Mathf.Floor((availH - (MaxRows - 1) * spacing) / MaxRows);
+			float tileSize = Mathf.Clamp(Mathf.Min(tileFromW, tileFromH), 44f, 118f);
+
+			float gridW = wordLength * tileSize + (wordLength - 1) * spacing;
+			float gridH = MaxRows * tileSize + (MaxRows - 1) * spacing;
+			_gridContainerRect.anchorMin = new Vector2(0.5f, 0f);
+			_gridContainerRect.anchorMax = new Vector2(0.5f, 0f);
+			_gridContainerRect.anchoredPosition = new Vector2(0f, (gridTop + gridBottom) * 0.5f);
+			_gridContainerRect.sizeDelta = new Vector2(gridW, gridH);
+
+			float fontSize = Mathf.Round(tileSize * 0.52f);
 
 			for (int r = 0; r < MaxRows; r++)
 			{

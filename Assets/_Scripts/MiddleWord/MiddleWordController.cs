@@ -211,6 +211,9 @@ namespace Queens.MiddleWord.Controller
 			StartNewGame(language, seed);
 			if (res.detailLines != null)
 			{
+				List<(string word, int idx)> extraBefore = new List<(string, int)>();
+				List<(string word, int idx)> extraAfter = new List<(string, int)>();
+
 				foreach (string entry in res.detailLines)
 				{
 					if (string.IsNullOrEmpty(entry) || entry.Length < 3) continue;
@@ -219,18 +222,40 @@ namespace Queens.MiddleWord.Controller
 					if (!ActiveBank.TryGetIndex(w, out int idx)) continue;
 					if (isBefore)
 					{
-						_beforeWords.Add(w);
-						var card = CreateBoundaryCard(_beforeContent, insertAtTop: false);
-						card.SetData(w, Mathf.Abs(_targetIndex - idx), _initialDistance, isBefore: true, _currentLanguage == WordleLanguage.TR, animate: false);
+						if (!_beforeWords.Contains(w))
+						{
+							_beforeWords.Add(w);
+							extraBefore.Add((w, idx));
+							_guessCount++;
+						}
 					}
 					else
 					{
-						_afterWords.Add(w);
-						var card = CreateBoundaryCard(_afterContent, insertAtTop: true);
-						card.SetData(w, Mathf.Abs(idx - _targetIndex), _initialDistance, isBefore: false, _currentLanguage == WordleLanguage.TR, animate: false);
+						if (!_afterWords.Contains(w))
+						{
+							_afterWords.Add(w);
+							extraAfter.Add((w, idx));
+							_guessCount++;
+						}
 					}
-					_guessCount++;
 				}
+
+				// Üst liste: alfabetik olarak en küçükten hedefe doğru (yukarıdan aşağıya)
+				extraBefore.Sort((a, b) => a.idx.CompareTo(b.idx));
+				foreach (var item in extraBefore)
+				{
+					var card = CreateBoundaryCard(_beforeContent, insertAtTop: false);
+					card.SetData(item.word, Mathf.Abs(_targetIndex - item.idx), _initialDistance, isBefore: true, _currentLanguage == WordleLanguage.TR, animate: false);
+				}
+
+				// Alt liste: hedefe en yakından en büyüğe doğru (yukarıdan aşağıya)
+				extraAfter.Sort((a, b) => a.idx.CompareTo(b.idx));
+				foreach (var item in extraAfter)
+				{
+					var card = CreateBoundaryCard(_afterContent, insertAtTop: false);
+					card.SetData(item.word, Mathf.Abs(item.idx - _targetIndex), _initialDistance, isBefore: false, _currentLanguage == WordleLanguage.TR, animate: false);
+				}
+
 				if (res.won) _guessCount++;
 			}
 			UpdateGuessCountText();
@@ -352,7 +377,8 @@ namespace Queens.MiddleWord.Controller
 				WordGameUIHelper.ShowHowToPlay(transform, GameHowToType.MiddleWord, _sharedFont);
 			});
 
-			CreateButton(topBar.transform, "InGameSettingsBtn", "Ayar", new Vector2(1f, 0.5f), new Vector2(-76f, 0f), new Vector2(104f, 96f), () => OnSettingsRequested?.Invoke());
+			GameObject mSetBtn = CreateButton(topBar.transform, "InGameSettingsBtn", "", new Vector2(1f, 0.5f), new Vector2(-76f, 0f), new Vector2(104f, 96f), () => OnSettingsRequested?.Invoke());
+			WordGameUIHelper.ApplyGearIcon(mSetBtn, 46f);
 
 			// 2. Durum / Bildirim Banner'ı
 			GameObject statusObj = new GameObject("StatusToast", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(CanvasGroup), typeof(Button));

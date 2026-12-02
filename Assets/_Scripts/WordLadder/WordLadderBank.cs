@@ -70,7 +70,8 @@ namespace Queens.WordLadder.Model
 				for (int i = 0; i < limit; i++)
 				{
 					string w = WordleCulture.ToUpper(freqLines[i], _language);
-					if (w.Length == WordLength && _validWords.Contains(w) && _commonSet.Add(w))
+					if (w.Length == WordLength && _validWords.Contains(w) &&
+						WordContentFilter.IsAppropriateForPuzzle(w, _language) && _commonSet.Add(w))
 					{
 						_commonWords.Add(w);
 					}
@@ -81,7 +82,7 @@ namespace Queens.WordLadder.Model
 			{
 				foreach (string w in _validWords)
 				{
-					if (_commonSet.Add(w)) _commonWords.Add(w);
+					if (WordContentFilter.IsAppropriateForPuzzle(w, _language) && _commonSet.Add(w)) _commonWords.Add(w);
 					if (_commonWords.Count >= 500) break;
 				}
 			}
@@ -89,6 +90,7 @@ namespace Queens.WordLadder.Model
 			// 1 harf komşuluğu için wildcard kovaları (*API, K*PI, KA*I, KAP*)
 			foreach (string w in _validWords)
 			{
+				if (!WordContentFilter.IsAppropriateForPuzzle(w, _language)) continue;
 				char[] chars = w.ToCharArray();
 				for (int pos = 0; pos < WordLength; pos++)
 				{

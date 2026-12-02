@@ -443,7 +443,7 @@ namespace Queens.UI
 			foreach (Button btn in buttons)
 			{
 				string n = btn.gameObject.name;
-				if (n.StartsWith("Key_") || n == "StatusToast" || n == "DictionaryModal" || n == "MiddleDictModal" || n == "QueensHintBox" || n == "DailyResultModal" || n == "QueensHintDismissOverlay" || n == "PatchesHintDismissOverlay" || n == "HowToPlayModal")
+				if (n.StartsWith("Key_") || n == "StatusToast" || n == "DictionaryModal" || n == "MiddleDictModal" || n == "QueensHintBox" || n == "DailyResultModal" || n == "QueensHintDismissOverlay" || n == "PatchesHintDismissOverlay" || n == "HowToPlayModal" || n == "ModeSelectModal")
 					continue;
 				if (btn.GetComponent<Queens.View.CellView>() != null)
 					continue;
@@ -451,8 +451,8 @@ namespace Queens.UI
 				StyleButtonWithTheme(btn.gameObject, theme);
 			}
 
-			// 5. Başlıklar
-			string[] titleNames = { "HubTitle", "StatsTitle", "SettingsTitle", "DailyTitle", "Title", "WordleTitle" };
+			// 5. Başlıklar ve Sayaçlar
+			string[] titleNames = { "HubTitle", "StatsTitle", "SettingsTitle", "DailyTitle", "Title", "WordleTitle", "QueensTimer", "PatchesTimer", "DailyDate", "Header" };
 			TextMeshProUGUI[] tmps = canvasRoot.GetComponentsInChildren<TextMeshProUGUI>(true);
 			foreach (var tmp in tmps)
 			{
@@ -493,6 +493,13 @@ namespace Queens.UI
 
 			TextMeshProUGUI tmp = btnObj.GetComponentInChildren<TextMeshProUGUI>(true);
 			if (tmp != null) tmp.color = theme.ButtonText;
+
+			Transform gearTr = btnObj.transform.Find("GearIcon");
+			if (gearTr != null)
+			{
+				Image gearImg = gearTr.GetComponent<Image>();
+				if (gearImg != null) gearImg.color = theme.ButtonText;
+			}
 		}
 
 		private static Sprite LoadBackgroundSprite(BackgroundOption bg)

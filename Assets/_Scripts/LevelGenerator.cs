@@ -419,5 +419,98 @@ namespace Queens.Generation
 
 			return true;
 		}
+
+		public static bool TryRepairToUnique(LevelBlueprint bp, System.Random rng, int maxRepairSteps = 10)
+		{
+			if (bp == null || bp.GridSize <= 0 || bp.RegionGrid == null || bp.SolutionQueens == null)
+				return false;
+
+			int size = bp.GridSize;
+			HashSet<Vector2Int> seedSet = new HashSet<Vector2Int>(bp.SolutionQueens);
+			Vector2Int[] dirs = { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right };
+
+			for (int step = 0; step < maxRepairSteps; step++)
+			{
+				int count = HumanLogicSolver.FindUpToTwoSolutions(bp, out var sol1, out var sol2);
+				if (count == 1 && sol1 != null)
+				{
+					bp.SolutionQueens = sol1;
+					return true;
+				}
+				if (count != 2 || sol2 == null)
+					return false;
+
+				List<Vector2Int> candidates = new List<Vector2Int>();
+				for (int i = 0; i < sol2.Count; i++)
+				{
+					if (!seedSet.Contains(sol2[i]))
+						candidates.Add(sol2[i]);
+				}
+				if (sol1 != null)
+				{
+					for (int i = 0; i < sol1.Count; i++)
+					{
+						if (!seedSet.Contains(sol1[i]) && !candidates.Contains(sol1[i]))
+							candidates.Add(sol1[i]);
+					}
+				}
+				ShuffleList(candidates, rng);
+
+				bool madeProgress = false;
+				for (int c = 0; c < candidates.Count && !madeProgress; c++)
+				{
+					Vector2Int p = candidates[c];
+					int idx = p.y * size + p.x;
+					int oldReg = bp.RegionGrid[idx];
+
+					List<int> neighborRegs = new List<int>(4);
+					foreach (var d in dirs)
+					{
+						int nx = p.x + d.x;
+						int ny = p.y + d.y;
+						if (nx >= 0 && nx < size && ny >= 0 && ny < size)
+						{
+							int nr = bp.RegionGrid[ny * size + nx];
+							if (nr != oldReg && !neighborRegs.Contains(nr))
+								neighborRegs.Add(nr);
+						}
+					}
+					ShuffleList(neighborRegs, rng);
+
+					foreach (int newReg in neighborRegs)
+					{
+						bp.RegionGrid[idx] = newReg;
+						if (!AreRegionsContiguous(bp))
+						{
+							bp.RegionGrid[idx] = oldReg;
+							continue;
+						}
+
+						int afterCount = HumanLogicSolver.FindUpToTwoSolutions(bp, out var nSol1, out _);
+						if (afterCount == 1 && nSol1 != null)
+						{
+							bp.SolutionQueens = nSol1;
+							return true;
+						}
+						if (afterCount == 2)
+						{
+							madeProgress = true;
+							break;
+						}
+						bp.RegionGrid[idx] = oldReg;
+					}
+				}
+
+				if (!madeProgress) break;
+			}
+
+			int finalCount = HumanLogicSolver.FindUpToTwoSolutions(bp, out var finalSol, out _);
+			if (finalCount == 1 && finalSol != null)
+			{
+				bp.SolutionQueens = finalSol;
+				return true;
+			}
+			return false;
+		}
 	}
 }
