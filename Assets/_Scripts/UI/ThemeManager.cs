@@ -453,16 +453,30 @@ namespace Queens.UI
 
 			// 5. Başlıklar ve Sayaçlar
 			string[] titleNames = { "HubTitle", "StatsTitle", "SettingsTitle", "DailyTitle", "Title", "WordleTitle", "QueensTimer", "PatchesTimer", "DailyDate", "Header" };
+			string[] subtitleNames = { "GuessCount", "SubTitleLabel", "StepCount" };
 			TextMeshProUGUI[] tmps = canvasRoot.GetComponentsInChildren<TextMeshProUGUI>(true);
 			foreach (var tmp in tmps)
 			{
 				string tn = tmp.gameObject.name;
+				bool matched = false;
 				for (int i = 0; i < titleNames.Length; i++)
 				{
 					if (tn == titleNames[i])
 					{
 						tmp.color = theme.AccentText;
+						matched = true;
 						break;
+					}
+				}
+				if (!matched)
+				{
+					for (int i = 0; i < subtitleNames.Length; i++)
+					{
+						if (tn == subtitleNames[i])
+						{
+							tmp.color = theme.ButtonText;
+							break;
+						}
 					}
 				}
 			}

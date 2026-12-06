@@ -4,10 +4,13 @@ using DG.Tweening;
 using Queens.Controller;
 using Queens.Data;
 using Queens.Generation;
+using Queens.Managers;
 using Queens.MiddleWord.Controller;
+using Queens.Online;
 using Queens.Patches.Controller;
 using Queens.Patches.Model;
 using Queens.WordLadder.Controller;
+using Queens.WordWheel;
 using Queens.Wordle.Controller;
 using Queens.Wordle.Model;
 using TMPro;
@@ -36,10 +39,13 @@ namespace Queens.UI
 		private MiddleWordController _middleWordController;
 		private WordLadderController _wordLadderController;
 		private PatchesController _patchesController;
+		private WordWheelController _wordWheelController;
 
 		private GameObject _menuBackdrop;
 		private GameObject _homeMenuPanel;
 		private GameObject _dailyMenuPanel;
+		private GameObject _socialPanel;
+		private bool _socialOpenedFromDaily;
 		private GameObject _statsPanel;
 		private GameObject _settingsPanel;
 		private RectTransform _dailyContentRoot;
@@ -47,6 +53,27 @@ namespace Queens.UI
 		private GameObject _dailyResultModal;
 		private TextMeshProUGUI _dailyResultTitle;
 		private TextMeshProUGUI _dailyResultBody;
+		private GameObject _friendsModal;
+		private TMP_InputField _nicknameInput;
+		private TextMeshProUGUI _myFriendCodeText;
+		private TMP_InputField _addFriendCodeInput;
+		private TextMeshProUGUI _friendsStatusText;
+		private TextMeshProUGUI _friendsListText;
+		private TextMeshProUGUI _accountStatusText;
+		private TextMeshProUGUI _accountActionBtnText;
+		private GameObject _accountModal;
+		private TMP_InputField _accountEmailInput;
+		private TMP_InputField _accountPasswordInput;
+		private TextMeshProUGUI _accountModalStatusText;
+		private GameObject _leaderboardModal;
+		private TextMeshProUGUI _lbModeTitleText;
+		private TextMeshProUGUI _lbBodyText;
+		private int _lbModeIndex;
+		private int _socialTabIndex; // 0 = Arkadaşlar, 1 = Gelen, 2 = Giden
+		private TextMeshProUGUI _tabFriendsText;
+		private TextMeshProUGUI _tabIncomingText;
+		private TextMeshProUGUI _tabOutgoingText;
+		private RectTransform _socialListContainer;
 		private TextMeshProUGUI _dailyResultShareBtnText;
 		private string _currentDailyShareText;
 		private GameObject _queensVictoryShareBtn;
@@ -67,6 +94,13 @@ namespace Queens.UI
 		private bool _settingsOpenedFromGame;
 		private TextMeshProUGUI _autoCrossBtnText;
 		private TextMeshProUGUI _vibrationBtnText;
+		private TextMeshProUGUI _soundBtnText;
+		private TextMeshProUGUI _soundVolumeBtnText;
+		private Slider _soundVolumeSlider;
+		private GameObject _soundVolumeRowObj;
+		private Image _soundVolumeTrackImg;
+		private Image _soundVolumeFillImg;
+		private Image _soundVolumeHandleImg;
 		private TextMeshProUGUI _themeBtnText;
 		private TextMeshProUGUI _bgBtnText;
 		private TextMeshProUGUI _queensPaletteBtnText;
@@ -131,6 +165,13 @@ namespace Queens.UI
 				_patchesController.OnBackToDailyMenuRequested += ShowDailyMenu;
 				_patchesController.OnSettingsRequested += ShowSettingsOverlayFromGame;
 			}
+
+			if (_wordWheelController != null)
+			{
+				_wordWheelController.OnMenuRequested += ShowGameSelectMenu;
+				_wordWheelController.OnBackToDailyMenuRequested += ShowDailyMenu;
+				_wordWheelController.OnSettingsRequested += ShowSettingsOverlayFromGame;
+			}
 		}
 
 		private void OnDisable()
@@ -173,6 +214,13 @@ namespace Queens.UI
 				_patchesController.OnBackToMenuRequested -= ShowGameSelectMenu;
 				_patchesController.OnBackToDailyMenuRequested -= ShowDailyMenu;
 				_patchesController.OnSettingsRequested -= ShowSettingsOverlayFromGame;
+			}
+
+			if (_wordWheelController != null)
+			{
+				_wordWheelController.OnMenuRequested -= ShowGameSelectMenu;
+				_wordWheelController.OnBackToDailyMenuRequested -= ShowDailyMenu;
+				_wordWheelController.OnSettingsRequested -= ShowSettingsOverlayFromGame;
 			}
 		}
 
@@ -282,9 +330,21 @@ namespace Queens.UI
 			_patchesController.OnBackToDailyMenuRequested += ShowDailyMenu;
 			_patchesController.OnSettingsRequested += ShowSettingsOverlayFromGame;
 
+			// 1e. WordWheelPanel oluştur
+			GameObject wheelObj = new GameObject("WordWheelPanel", typeof(RectTransform), typeof(WordWheelController));
+			wheelObj.transform.SetParent(canvasRoot, false);
+			StretchFull(wheelObj.GetComponent<RectTransform>());
+			wheelObj.SetActive(false);
+
+			_wordWheelController = wheelObj.GetComponent<WordWheelController>();
+			_wordWheelController.OnMenuRequested += ShowGameSelectMenu;
+			_wordWheelController.OnBackToDailyMenuRequested += ShowDailyMenu;
+			_wordWheelController.OnSettingsRequested += ShowSettingsOverlayFromGame;
+
 			EnsureSafeArea(mainMenuPanel);
 			EnsureSafeArea(inGamePanel);
 			EnsureSafeArea(victoryPanel);
+			EnsureSafeArea(wheelObj);
 
 			// 2. Oyun Seçim Ekranında (mainMenuPanel) tüm mod butonlarını (6x6, 7x7, Wordle TR, Wordle EN)
 			//    doğrudan GridLayoutGroup içine taşı ki soldan sağa sığdıkça dizilsinler
@@ -309,11 +369,41 @@ namespace Queens.UI
 				}
 			}
 
+			GridLayoutGroup gameGrid = mainMenuPanel.GetComponent<GridLayoutGroup>();
+			if (gameGrid != null)
+			{
+				gameGrid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+				gameGrid.constraintCount = 2;
+				gameGrid.cellSize = new Vector2(270f, 270f);
+				gameGrid.spacing = new Vector2(34f, 34f);
+				gameGrid.childAlignment = TextAnchor.MiddleCenter;
+				gameGrid.padding = new RectOffset(20, 20, 120, 40);
+			}
+
 			CreateSquareModeButton(mainMenuPanel.transform, "QueensGameCard", "QUEENS", Vector2.zero, OpenQueensSelectModal);
 			CreateSquareModeButton(mainMenuPanel.transform, "PatchesGameCard", "PATCHES", Vector2.zero, OpenPatchesSizeModal);
 			CreateSquareModeButton(mainMenuPanel.transform, "WordleGameCard", "WORDLE", Vector2.zero, OpenWordleLangModal);
-			CreateSquareModeButton(mainMenuPanel.transform, "MiddleGameCard", "MIDDLE\nWORD", Vector2.zero, OpenMiddleWordModal);
-			CreateSquareModeButton(mainMenuPanel.transform, "LadderGameCard", "KELİME\nMERDİVENİ", Vector2.zero, OpenWordLadderModal);
+			CreateSquareModeButton(mainMenuPanel.transform, "MiddleGameCard", "MIDDLE WORD", Vector2.zero, OpenMiddleWordModal);
+			CreateSquareModeButton(mainMenuPanel.transform, "LadderGameCard", "KELİME MERDİVENİ", Vector2.zero, OpenWordLadderModal);
+			CreateSquareModeButton(mainMenuPanel.transform, "WheelGameCard", ThemeManager.IsTurkish ? "KELİME ÇARKI" : "WORD WHEEL", Vector2.zero, OpenWordWheelModal);
+
+			GameObject selectTitleObj = new GameObject("GameSelectTitle", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI), typeof(LayoutElement));
+			selectTitleObj.GetComponent<LayoutElement>().ignoreLayout = true;
+			selectTitleObj.transform.SetParent(mainMenuPanel.transform, false);
+			RectTransform stRt = selectTitleObj.GetComponent<RectTransform>();
+			stRt.anchorMin = new Vector2(0.5f, 1f);
+			stRt.anchorMax = new Vector2(0.5f, 1f);
+			stRt.pivot = new Vector2(0.5f, 0.5f);
+			stRt.anchoredPosition = new Vector2(40f, -85f);
+			stRt.sizeDelta = new Vector2(560f, 70f);
+			TextMeshProUGUI stTmp = selectTitleObj.GetComponent<TextMeshProUGUI>();
+			if (_sharedFont != null) stTmp.font = _sharedFont;
+			stTmp.text = ThemeManager.IsTurkish ? "OYUN SEÇ" : "CHOOSE GAME";
+			stTmp.fontSize = 40f;
+			stTmp.fontStyle = FontStyles.Bold;
+			stTmp.alignment = TextAlignmentOptions.Center;
+			stTmp.color = ThemeManager.CurrentTheme.AccentText;
+			stTmp.raycastTarget = false;
 
 			GameObject backBtn = CreateHubButton(mainMenuPanel.transform, "GameSelectBackBtn", "Geri", new Vector2(0f, 1f), new Vector2(120f, -85f), new Vector2(160f, 84f), ShowMainMenu);
 			backBtn.AddComponent<LayoutElement>().ignoreLayout = true;
@@ -323,6 +413,7 @@ namespace Queens.UI
 			// 3. Ana Menü (Oyna / Günlük / İstatistikler / Ayarlar)
 			BuildHomeMenuPanel(canvasRoot);
 			BuildDailyMenuPanel(canvasRoot);
+			BuildSocialPanel(canvasRoot);
 			BuildStatsPanel(canvasRoot);
 			BuildSettingsPanel(canvasRoot);
 
@@ -375,13 +466,23 @@ namespace Queens.UI
 						}
 					}
 
-					_queensGiveUpBtn = CreateHubButton(topBarTr, "QueensGiveUpBtn", "Pes", new Vector2(0f, 0.5f), new Vector2(184f, 0f), new Vector2(100f, 96f), () =>
+					_queensGiveUpBtn = CreateHubButton(topBarTr, "QueensGiveUpBtn", "Pes Et", new Vector2(0f, 0.5f), new Vector2(194f, 0f), new Vector2(116f, 96f), () =>
 					{
 						gameController?.GiveUpLevel();
 						if (_queensGiveUpBtn != null) _queensGiveUpBtn.SetActive(false);
 						if (_queensNextAfterGiveUpBtn != null && (gameController == null || !gameController.IsDailyMode))
 							_queensNextAfterGiveUpBtn.SetActive(true);
 					});
+					TextMeshProUGUI qGiveUpTmp = _queensGiveUpBtn.GetComponentInChildren<TextMeshProUGUI>(true);
+					if (qGiveUpTmp != null)
+					{
+						RectTransform qgr = qGiveUpTmp.GetComponent<RectTransform>();
+						qgr.offsetMin = new Vector2(10f, 6f);
+						qgr.offsetMax = new Vector2(-10f, -6f);
+						qGiveUpTmp.enableAutoSizing = true;
+						qGiveUpTmp.fontSizeMin = 16f;
+						qGiveUpTmp.fontSizeMax = 24f;
+					}
 
 					CreateHubButton(topBarTr, "QueensHowToBtn", "?", new Vector2(1f, 0.5f), new Vector2(-178f, 0f), new Vector2(88f, 92f), () =>
 					{
@@ -729,12 +830,13 @@ namespace Queens.UI
 		{
 			_homeMenuPanel = CreateOverlayPanel("HomeMenuPanel", canvasRoot, Color.clear);
 
-			CreateLabel(_homeMenuPanel.transform, "HubTitle", "PUZZLE HUB", 60f, new Vector2(0.5f, 0.77f), new Vector2(700f, 120f), new Color(0.95f, 0.80f, 0.48f, 1f));
+			CreateLabel(_homeMenuPanel.transform, "HubTitle", "PUZZLE HUB", 60f, new Vector2(0.5f, 0.78f), new Vector2(700f, 120f), new Color(0.95f, 0.80f, 0.48f, 1f));
 
-			CreateHubButton(_homeMenuPanel.transform, "PlayBtn", "OYNA", new Vector2(0.5f, 0.59f), Vector2.zero, new Vector2(460f, 108f), ShowGameSelectMenu);
-			CreateHubButton(_homeMenuPanel.transform, "DailyBtn", "GÜNLÜK BULMACALAR", new Vector2(0.5f, 0.455f), Vector2.zero, new Vector2(460f, 108f), ShowDailyMenu);
-			CreateHubButton(_homeMenuPanel.transform, "StatsBtn", "İSTATİSTİKLER", new Vector2(0.5f, 0.32f), Vector2.zero, new Vector2(460f, 108f), ShowStatsPanel);
-			CreateHubButton(_homeMenuPanel.transform, "SettingsBtn", "AYARLAR", new Vector2(0.5f, 0.185f), Vector2.zero, new Vector2(460f, 108f), ShowSettingsPanel);
+			CreateHubButton(_homeMenuPanel.transform, "PlayBtn", "OYNA", new Vector2(0.5f, 0.625f), Vector2.zero, new Vector2(460f, 92f), ShowGameSelectMenu);
+			CreateHubButton(_homeMenuPanel.transform, "DailyBtn", "GÜNLÜK BULMACALAR", new Vector2(0.5f, 0.507f), Vector2.zero, new Vector2(460f, 92f), ShowDailyMenu);
+			CreateHubButton(_homeMenuPanel.transform, "SocialBtn", ThemeManager.IsTurkish ? "SOSYAL" : "SOCIAL", new Vector2(0.5f, 0.389f), Vector2.zero, new Vector2(460f, 92f), () => ShowSocialPanel(fromDaily: false));
+			CreateHubButton(_homeMenuPanel.transform, "StatsBtn", "İSTATİSTİKLER", new Vector2(0.5f, 0.271f), Vector2.zero, new Vector2(460f, 92f), ShowStatsPanel);
+			CreateHubButton(_homeMenuPanel.transform, "SettingsBtn", "AYARLAR", new Vector2(0.5f, 0.153f), Vector2.zero, new Vector2(460f, 92f), ShowSettingsPanel);
 		}
 
 		private void BuildDailyMenuPanel(Transform canvasRoot)
@@ -743,6 +845,7 @@ namespace Queens.UI
 
 			CreateLabel(_dailyMenuPanel.transform, "DailyTitle", "GÜNLÜK BULMACALAR", 42f, new Vector2(0.5f, 0.92f), new Vector2(640f, 70f), new Color(0.95f, 0.80f, 0.48f, 1f));
 			CreateHubButton(_dailyMenuPanel.transform, "DailyBackBtn", "Geri", new Vector2(0f, 1f), new Vector2(110f, -72f), new Vector2(140f, 76f), ShowMainMenu);
+			CreateHubButton(_dailyMenuPanel.transform, "DailyRankBtn", ThemeManager.IsTurkish ? "Sıralama" : "Ranking", new Vector2(1f, 1f), new Vector2(-130f, -72f), new Vector2(190f, 76f), OpenLeaderboardModal);
 
 			GameObject dateObj = new GameObject("DailyDateLabel", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
 			dateObj.transform.SetParent(_dailyMenuPanel.transform, false);
@@ -836,7 +939,665 @@ namespace Queens.UI
 			_dailyResultShareBtnText = shareBtn.GetComponentInChildren<TextMeshProUGUI>(true);
 
 			_dailyResultModal.SetActive(false);
+			BuildLeaderboardModal(_dailyMenuPanel.transform);
+
 			_dailyMenuPanel.SetActive(false);
+		}
+
+		private void BuildSocialPanel(Transform canvasRoot)
+		{
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			bool tr = ThemeManager.IsTurkish;
+
+			_socialPanel = CreateOverlayPanel("SocialPanel", canvasRoot, Color.clear);
+
+			CreateLabel(_socialPanel.transform, "SocialTitle", tr ? "SOSYAL & HESAP" : "SOCIAL & ACCOUNT", 40f,
+				new Vector2(0.5f, 0.92f), new Vector2(560f, 70f), theme.AccentText);
+			CreateHubButton(_socialPanel.transform, "SocialBackBtn", tr ? "Geri" : "Back",
+				new Vector2(0f, 1f), new Vector2(110f, -72f), new Vector2(140f, 76f), () =>
+				{
+					if (_socialOpenedFromDaily) ShowDailyMenu();
+					else ShowMainMenu();
+				});
+
+			// Üst Kart: Hesap & Profil
+			GameObject profCard = new GameObject("ProfileCard", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline));
+			profCard.transform.SetParent(_socialPanel.transform, false);
+			RectTransform prt = profCard.GetComponent<RectTransform>();
+			prt.anchorMin = new Vector2(0.06f, 0.50f);
+			prt.anchorMax = new Vector2(0.94f, 0.85f);
+			prt.offsetMin = Vector2.zero;
+			prt.offsetMax = Vector2.zero;
+			Color cardCol = theme.BarBg;
+			cardCol.a = 0.94f;
+			RoundedSpriteProvider.Apply(profCard.GetComponent<Image>(), cardCol, 22);
+			Outline pol = profCard.GetComponent<Outline>();
+			pol.effectColor = theme.ButtonBorder;
+			pol.effectDistance = new Vector2(2.5f, 2.5f);
+
+			_accountStatusText = CreateTextLabel(profCard.transform, "AccountStatusLabel", "", 22f,
+				new Vector2(0.36f, 0.80f), new Vector2(440f, 48f), theme.ButtonText);
+			GameObject accBtn = CreateHubButton(profCard.transform, "AccountActionBtn", "",
+				new Vector2(0.80f, 0.80f), Vector2.zero, new Vector2(220f, 56f), OnAccountActionBtnClicked);
+			_accountActionBtnText = accBtn.GetComponentInChildren<TextMeshProUGUI>(true);
+			if (_accountActionBtnText != null)
+			{
+				_accountActionBtnText.enableAutoSizing = true;
+				_accountActionBtnText.fontSizeMin = 15f;
+				_accountActionBtnText.fontSizeMax = 22f;
+			}
+
+			_myFriendCodeText = CreateTextLabel(profCard.transform, "MyCodeLabel", "", 24f,
+				new Vector2(0.36f, 0.52f), new Vector2(440f, 50f), theme.AccentText);
+			CreateHubButton(profCard.transform, "CopyCodeBtn", tr ? "Kodu Kopyala" : "Copy Code",
+				new Vector2(0.80f, 0.52f), Vector2.zero, new Vector2(220f, 58f), () =>
+				{
+					GUIUtility.systemCopyBuffer = OnlineProfileService.Data.friendCode;
+					if (_friendsStatusText != null)
+						_friendsStatusText.text = ThemeManager.IsTurkish ? "Arkadaş kodun kopyalandı!" : "Friend code copied!";
+				});
+
+			_nicknameInput = CreateModalInputField(profCard.transform, "NicknameInput", tr ? "Takma ad..." : "Nickname...",
+				new Vector2(0.36f, 0.22f), new Vector2(440f, 62f));
+			CreateHubButton(profCard.transform, "SaveNickBtn", tr ? "Kaydet" : "Save",
+				new Vector2(0.80f, 0.22f), Vector2.zero, new Vector2(220f, 62f), async () =>
+				{
+					if (OnlineProfileService.TryUpdateNickname(_nicknameInput.text, out string err, ThemeManager.IsTurkish))
+					{
+						RefreshFriendsModalUI();
+						if (_friendsStatusText != null)
+							_friendsStatusText.text = ThemeManager.IsTurkish ? "Kaydediliyor..." : "Saving...";
+						bool synced = await SupabaseOnlineService.UpsertMyProfileAsync();
+						if (_friendsStatusText != null)
+							_friendsStatusText.text = synced
+								? (ThemeManager.IsTurkish ? "İsim sunucuya kaydedildi!" : "Nickname synced!")
+								: (ThemeManager.IsTurkish ? "İsim yerelde kaydedildi." : "Saved locally.");
+					}
+					else if (_friendsStatusText != null)
+					{
+						_friendsStatusText.text = err;
+					}
+				});
+
+			// Alt Kart: Arkadaş Ekle & Liste
+			GameObject frCard = new GameObject("FriendsCard", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline));
+			frCard.transform.SetParent(_socialPanel.transform, false);
+			RectTransform frt = frCard.GetComponent<RectTransform>();
+			frt.anchorMin = new Vector2(0.06f, 0.08f);
+			frt.anchorMax = new Vector2(0.94f, 0.47f);
+			frt.offsetMin = Vector2.zero;
+			frt.offsetMax = Vector2.zero;
+			RoundedSpriteProvider.Apply(frCard.GetComponent<Image>(), cardCol, 22);
+			Outline fol = frCard.GetComponent<Outline>();
+			fol.effectColor = theme.ButtonBorder;
+			fol.effectDistance = new Vector2(2.5f, 2.5f);
+
+			_addFriendCodeInput = CreateModalInputField(frCard.transform, "AddFriendInput", tr ? "Arkadaş kodu (Örn: EREN#4821)" : "Friend code (e.g. EREN#4821)",
+				new Vector2(0.36f, 0.84f), new Vector2(440f, 58f));
+			CreateHubButton(frCard.transform, "AddFriendBtn", tr ? "İstek At" : "Send",
+				new Vector2(0.80f, 0.84f), Vector2.zero, new Vector2(220f, 58f), async () =>
+				{
+					if (_friendsStatusText != null)
+						_friendsStatusText.text = ThemeManager.IsTurkish ? "Gönderiliyor..." : "Sending...";
+					var (ok, msg) = await SupabaseOnlineService.SendFriendRequestByCodeAsync(_addFriendCodeInput.text, ThemeManager.IsTurkish);
+					RefreshFriendsModalUI();
+					if (_friendsStatusText != null)
+						_friendsStatusText.text = msg;
+					if (ok && _addFriendCodeInput != null)
+						_addFriendCodeInput.text = string.Empty;
+				});
+
+			// 3 Sekmeli Bar: Arkadaşlar | Gelen | Giden
+			GameObject tabFriends = CreateHubButton(frCard.transform, "TabFriends", tr ? "Arkadaşlar" : "Friends",
+				new Vector2(0.18f, 0.67f), Vector2.zero, new Vector2(240f, 48f), () => { _socialTabIndex = 0; RefreshFriendsModalUI(); });
+			_tabFriendsText = tabFriends.GetComponentInChildren<TextMeshProUGUI>(true);
+			GameObject tabIncoming = CreateHubButton(frCard.transform, "TabIncoming", tr ? "Gelen (0)" : "Incoming (0)",
+				new Vector2(0.50f, 0.67f), Vector2.zero, new Vector2(240f, 48f), () => { _socialTabIndex = 1; RefreshFriendsModalUI(); });
+			_tabIncomingText = tabIncoming.GetComponentInChildren<TextMeshProUGUI>(true);
+			GameObject tabOutgoing = CreateHubButton(frCard.transform, "TabOutgoing", tr ? "Giden (0)" : "Sent (0)",
+				new Vector2(0.82f, 0.67f), Vector2.zero, new Vector2(240f, 48f), () => { _socialTabIndex = 2; RefreshFriendsModalUI(); });
+			_tabOutgoingText = tabOutgoing.GetComponentInChildren<TextMeshProUGUI>(true);
+			foreach (var tt in new[] { _tabFriendsText, _tabIncomingText, _tabOutgoingText })
+			{
+				if (tt != null) { tt.enableAutoSizing = true; tt.fontSizeMin = 14f; tt.fontSizeMax = 20f; }
+			}
+
+			_friendsStatusText = CreateTextLabel(frCard.transform, "FriendsStatus", "", 20f,
+				new Vector2(0.5f, 0.55f), new Vector2(760f, 36f), theme.AccentText);
+
+			GameObject listObj = new GameObject("SocialListContainer", typeof(RectTransform), typeof(VerticalLayoutGroup));
+			listObj.transform.SetParent(frCard.transform, false);
+			_socialListContainer = listObj.GetComponent<RectTransform>();
+			_socialListContainer.anchorMin = new Vector2(0.04f, 0.05f);
+			_socialListContainer.anchorMax = new Vector2(0.96f, 0.50f);
+			_socialListContainer.offsetMin = Vector2.zero;
+			_socialListContainer.offsetMax = Vector2.zero;
+			VerticalLayoutGroup slv = listObj.GetComponent<VerticalLayoutGroup>();
+			slv.spacing = 10f;
+			slv.childAlignment = TextAnchor.UpperCenter;
+			slv.childControlWidth = true;
+			slv.childControlHeight = false;
+			slv.childForceExpandWidth = true;
+			slv.childForceExpandHeight = false;
+
+			BuildAccountModal(_socialPanel.transform);
+			_socialPanel.SetActive(false);
+		}
+
+		private async void ShowSocialPanel(bool fromDaily)
+		{
+			_socialOpenedFromDaily = fromDaily;
+			HideAllPanels();
+			if (_menuBackdrop != null) _menuBackdrop.SetActive(true);
+			RefreshSocialThemeColors();
+			RefreshFriendsModalUI();
+			if (_socialPanel != null) _socialPanel.SetActive(true);
+
+			if (OnlineConfig.IsConfigured)
+			{
+				if (_friendsStatusText != null)
+					_friendsStatusText.text = ThemeManager.IsTurkish ? "Güncelleniyor..." : "Syncing...";
+				await SupabaseOnlineService.FetchSocialStateAsync();
+				RefreshFriendsModalUI();
+				if (_friendsStatusText != null)
+					_friendsStatusText.text = string.Empty;
+			}
+		}
+
+		private void BuildAccountModal(Transform parent)
+		{
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			bool tr = ThemeManager.IsTurkish;
+
+			_accountModal = new GameObject("AccountModal", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+			_accountModal.transform.SetParent(parent, false);
+			RectTransform modRect = _accountModal.GetComponent<RectTransform>();
+			modRect.anchorMin = Vector2.zero;
+			modRect.anchorMax = Vector2.one;
+			modRect.offsetMin = new Vector2(-300f, -400f);
+			modRect.offsetMax = new Vector2(300f, 400f);
+			_accountModal.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.84f);
+			_accountModal.GetComponent<Button>().onClick.AddListener(() => _accountModal.SetActive(false));
+
+			GameObject card = new GameObject("AccountCard", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline));
+			card.transform.SetParent(_accountModal.transform, false);
+			RectTransform cardRect = card.GetComponent<RectTransform>();
+			cardRect.anchorMin = new Vector2(0.5f, 0.5f);
+			cardRect.anchorMax = new Vector2(0.5f, 0.5f);
+			cardRect.sizeDelta = new Vector2(740f, 760f);
+			RoundedSpriteProvider.Apply(card.GetComponent<Image>(), theme.BarBg, 24);
+			Outline col = card.GetComponent<Outline>();
+			col.effectColor = theme.ButtonBorder;
+			col.effectDistance = new Vector2(3f, 3f);
+
+			CreateLabel(card.transform, "AccTitle", tr ? "HESAP İŞLEMLERİ" : "ACCOUNT", 36f,
+				new Vector2(0.5f, 0.90f), new Vector2(640f, 56f), theme.AccentText);
+
+			CreateTextLabel(card.transform, "AccInfo", tr
+				? "Anonim verilerini kalıcı hesaba bağla veya mevcut hesabına giriş yap."
+				: "Link your guest progress or sign in to an existing account.",
+				22f, new Vector2(0.5f, 0.79f), new Vector2(640f, 64f), theme.ButtonText).textWrappingMode = TextWrappingModes.Normal;
+
+			_accountEmailInput = CreateModalInputField(card.transform, "AccEmail", tr ? "E-posta..." : "Email...",
+				new Vector2(0.5f, 0.65f), new Vector2(600f, 66f));
+			_accountEmailInput.contentType = TMP_InputField.ContentType.EmailAddress;
+
+			_accountPasswordInput = CreateModalInputField(card.transform, "AccPass", tr ? "Şifre (min 6)..." : "Password (min 6)...",
+				new Vector2(0.5f, 0.53f), new Vector2(600f, 66f));
+			_accountPasswordInput.contentType = TMP_InputField.ContentType.Password;
+
+			_accountModalStatusText = CreateTextLabel(card.transform, "AccStatus", "", 22f,
+				new Vector2(0.5f, 0.43f), new Vector2(620f, 44f), theme.AccentText);
+
+			CreateHubButton(card.transform, "AccRegisterBtn", tr ? "Kayıt Ol / Bağla" : "Register / Link",
+				new Vector2(0.28f, 0.30f), Vector2.zero, new Vector2(280f, 72f), async () =>
+				{
+					if (_accountModalStatusText != null)
+						_accountModalStatusText.text = ThemeManager.IsTurkish ? "İşleniyor..." : "Working...";
+					var (ok, msg) = await SupabaseOnlineService.RegisterOrUpgradeAccountAsync(
+						_accountEmailInput.text, _accountPasswordInput.text, ThemeManager.IsTurkish);
+					if (_accountModalStatusText != null)
+						_accountModalStatusText.text = msg;
+					if (ok)
+					{
+						RefreshFriendsModalUI();
+						_accountModal.SetActive(false);
+					}
+				});
+
+			CreateHubButton(card.transform, "AccLoginBtn", tr ? "Giriş Yap" : "Sign In",
+				new Vector2(0.72f, 0.30f), Vector2.zero, new Vector2(280f, 72f), async () =>
+				{
+					if (_accountModalStatusText != null)
+						_accountModalStatusText.text = ThemeManager.IsTurkish ? "Giriş yapılıyor..." : "Signing in...";
+					var (ok, msg) = await SupabaseOnlineService.SignInWithEmailAsync(
+						_accountEmailInput.text, _accountPasswordInput.text, ThemeManager.IsTurkish);
+					if (_accountModalStatusText != null)
+						_accountModalStatusText.text = msg;
+					if (ok)
+					{
+						RefreshFriendsModalUI();
+						_accountModal.SetActive(false);
+					}
+				});
+
+			CreateHubButton(card.transform, "AccGuestBtn", tr ? "Anonim Devam Et" : "Continue as Guest",
+				new Vector2(0.5f, 0.14f), Vector2.zero, new Vector2(360f, 70f), () => _accountModal.SetActive(false));
+
+			_accountModal.SetActive(false);
+		}
+
+		private void OnAccountActionBtnClicked()
+		{
+			if (OnlineProfileService.Data.isRegistered)
+			{
+				SupabaseOnlineService.SignOutToGuest();
+				RefreshFriendsModalUI();
+				if (_friendsStatusText != null)
+					_friendsStatusText.text = ThemeManager.IsTurkish ? "Misafir moduna geçildi." : "Switched to guest.";
+			}
+			else if (_accountModal != null)
+			{
+				if (_accountModalStatusText != null) _accountModalStatusText.text = string.Empty;
+				_accountModal.SetActive(true);
+			}
+		}
+
+		private TMP_InputField CreateModalInputField(Transform parent, string name, string placeholder, Vector2 anchor, Vector2 size)
+		{
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			GameObject obj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Outline), typeof(TMP_InputField));
+			obj.transform.SetParent(parent, false);
+			RectTransform rt = obj.GetComponent<RectTransform>();
+			rt.anchorMin = anchor;
+			rt.anchorMax = anchor;
+			rt.sizeDelta = size;
+			RoundedSpriteProvider.Apply(obj.GetComponent<Image>(), theme.ButtonBg, 14);
+			Outline ol = obj.GetComponent<Outline>();
+			ol.effectColor = theme.ButtonBorder;
+			ol.effectDistance = new Vector2(2f, 2f);
+
+			GameObject textArea = new GameObject("Text Area", typeof(RectTransform), typeof(RectMask2D));
+			textArea.transform.SetParent(obj.transform, false);
+			RectTransform tart = textArea.GetComponent<RectTransform>();
+			tart.anchorMin = Vector2.zero;
+			tart.anchorMax = Vector2.one;
+			tart.offsetMin = new Vector2(14f, 6f);
+			tart.offsetMax = new Vector2(-14f, -6f);
+
+			GameObject phObj = new GameObject("Placeholder", typeof(RectTransform), typeof(TextMeshProUGUI));
+			phObj.transform.SetParent(textArea.transform, false);
+			StretchFull(phObj.GetComponent<RectTransform>());
+			TextMeshProUGUI phTmp = phObj.GetComponent<TextMeshProUGUI>();
+			if (_sharedFont != null) phTmp.font = _sharedFont;
+			phTmp.text = placeholder;
+			phTmp.fontSize = 22f;
+			phTmp.alignment = TextAlignmentOptions.MidlineLeft;
+			phTmp.color = Color.Lerp(theme.ButtonText, Color.gray, 0.45f);
+
+			GameObject txtObj = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+			txtObj.transform.SetParent(textArea.transform, false);
+			StretchFull(txtObj.GetComponent<RectTransform>());
+			TextMeshProUGUI txtTmp = txtObj.GetComponent<TextMeshProUGUI>();
+			if (_sharedFont != null) txtTmp.font = _sharedFont;
+			txtTmp.fontSize = 24f;
+			txtTmp.alignment = TextAlignmentOptions.MidlineLeft;
+			txtTmp.color = theme.ButtonText;
+
+			TMP_InputField input = obj.GetComponent<TMP_InputField>();
+			input.textViewport = tart;
+			input.textComponent = txtTmp;
+			input.placeholder = phTmp;
+			return input;
+		}
+
+		private TextMeshProUGUI CreateTextLabel(Transform parent, string name, string text, float fontSize, Vector2 anchor, Vector2 size, Color color)
+		{
+			CreateLabel(parent, name, text, fontSize, anchor, size, color);
+			return parent.Find(name).GetComponent<TextMeshProUGUI>();
+		}
+
+		private async void OpenFriendsModal()
+		{
+			if (_friendsModal == null) return;
+			RefreshFriendsModalUI();
+			_friendsModal.SetActive(true);
+
+			if (OnlineConfig.IsConfigured)
+			{
+				if (_friendsStatusText != null)
+					_friendsStatusText.text = ThemeManager.IsTurkish ? "Sunucuya bağlanılıyor..." : "Connecting...";
+				bool ok = await SupabaseOnlineService.EnsureSignedInAsync();
+				RefreshFriendsModalUI();
+				if (_friendsStatusText != null && !ok)
+					_friendsStatusText.text = ThemeManager.IsTurkish ? "Çevrimdışı mod" : "Offline mode";
+			}
+		}
+
+		private void BuildLeaderboardModal(Transform parent)
+		{
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			bool tr = ThemeManager.IsTurkish;
+
+			_leaderboardModal = new GameObject("LeaderboardModal", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+			_leaderboardModal.transform.SetParent(parent, false);
+			RectTransform modRect = _leaderboardModal.GetComponent<RectTransform>();
+			modRect.anchorMin = Vector2.zero;
+			modRect.anchorMax = Vector2.one;
+			modRect.offsetMin = new Vector2(-300f, -400f);
+			modRect.offsetMax = new Vector2(300f, 400f);
+			_leaderboardModal.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.80f);
+			_leaderboardModal.GetComponent<Button>().onClick.AddListener(() => _leaderboardModal.SetActive(false));
+
+			GameObject card = new GameObject("LeaderboardCard", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline));
+			card.transform.SetParent(_leaderboardModal.transform, false);
+			RectTransform cardRect = card.GetComponent<RectTransform>();
+			cardRect.anchorMin = new Vector2(0.5f, 0.5f);
+			cardRect.anchorMax = new Vector2(0.5f, 0.5f);
+			cardRect.sizeDelta = new Vector2(780f, 840f);
+			RoundedSpriteProvider.Apply(card.GetComponent<Image>(), theme.BarBg, 24);
+			Outline col = card.GetComponent<Outline>();
+			col.effectColor = theme.ButtonBorder;
+			col.effectDistance = new Vector2(3f, 3f);
+
+			CreateLabel(card.transform, "LbTitle", tr ? "GÜNLÜK ARKADAŞ SIRALAMASI" : "DAILY FRIEND LEADERBOARD", 32f,
+				new Vector2(0.5f, 0.91f), new Vector2(700f, 58f), theme.AccentText);
+
+			CreateHubButton(card.transform, "LbPrevBtn", "<", new Vector2(0.12f, 0.80f), Vector2.zero, new Vector2(96f, 64f), () =>
+			{
+				_lbModeIndex = (_lbModeIndex + 9) % 10;
+				RefreshLeaderboardModalAsync();
+			});
+
+			_lbModeTitleText = CreateTextLabel(card.transform, "LbModeTitle", "", 26f,
+				new Vector2(0.5f, 0.80f), new Vector2(460f, 58f), theme.ButtonText);
+
+			CreateHubButton(card.transform, "LbNextBtn", ">", new Vector2(0.88f, 0.80f), Vector2.zero, new Vector2(96f, 64f), () =>
+			{
+				_lbModeIndex = (_lbModeIndex + 1) % 10;
+				RefreshLeaderboardModalAsync();
+			});
+
+			_lbBodyText = CreateTextLabel(card.transform, "LbBody", "", 25f,
+				new Vector2(0.5f, 0.44f), new Vector2(680f, 440f), theme.ButtonText);
+			_lbBodyText.textWrappingMode = TextWrappingModes.Normal;
+
+			CreateHubButton(card.transform, "CloseLbBtn", tr ? "Kapat" : "Close",
+				new Vector2(0.5f, 0.09f), Vector2.zero, new Vector2(260f, 74f), () => _leaderboardModal.SetActive(false));
+
+			_leaderboardModal.SetActive(false);
+		}
+
+		private void OpenLeaderboardModal()
+		{
+			if (_leaderboardModal == null) return;
+			RefreshSocialThemeColors();
+			_leaderboardModal.SetActive(true);
+			RefreshLeaderboardModalAsync();
+		}
+
+		private void RefreshSocialThemeColors()
+		{
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			Color cardCol = theme.BarBg;
+			cardCol.a = 0.95f;
+
+			void StyleCard(Transform cardTr)
+			{
+				if (cardTr == null) return;
+				Image img = cardTr.GetComponent<Image>();
+				if (img != null) img.color = cardCol;
+				Outline ol = cardTr.GetComponent<Outline>();
+				if (ol != null) ol.effectColor = theme.ButtonBorder;
+			}
+
+			void StyleInput(TMP_InputField inp)
+			{
+				if (inp == null) return;
+				Image img = inp.GetComponent<Image>();
+				if (img != null) img.color = theme.ButtonBg;
+				Outline ol = inp.GetComponent<Outline>();
+				if (ol != null) ol.effectColor = theme.ButtonBorder;
+				if (inp.textComponent != null) inp.textComponent.color = theme.ButtonText;
+				if (inp.placeholder is TextMeshProUGUI ph) ph.color = Color.Lerp(theme.ButtonText, Color.gray, 0.45f);
+			}
+
+			if (_socialPanel != null)
+			{
+				SetChildTextColor(_socialPanel, "SocialTitle", theme.AccentText);
+				StyleCard(_socialPanel.transform.Find("ProfileCard"));
+				StyleCard(_socialPanel.transform.Find("FriendsCard"));
+			}
+			if (_accountModal != null)
+			{
+				Transform ac = _accountModal.transform.Find("AccountCard");
+				StyleCard(ac);
+				if (ac != null)
+				{
+					TextMeshProUGUI t = ac.Find("AccTitle")?.GetComponent<TextMeshProUGUI>();
+					if (t != null) t.color = theme.AccentText;
+					TextMeshProUGUI info = ac.Find("AccInfo")?.GetComponent<TextMeshProUGUI>();
+					if (info != null) info.color = theme.ButtonText;
+				}
+			}
+			if (_leaderboardModal != null)
+			{
+				Transform lc = _leaderboardModal.transform.Find("LeaderboardCard");
+				StyleCard(lc);
+				if (lc != null)
+				{
+					TextMeshProUGUI t = lc.Find("LbTitle")?.GetComponent<TextMeshProUGUI>();
+					if (t != null) t.color = theme.AccentText;
+				}
+			}
+
+			StyleInput(_nicknameInput);
+			StyleInput(_addFriendCodeInput);
+			StyleInput(_accountEmailInput);
+			StyleInput(_accountPasswordInput);
+
+			if (_accountStatusText != null) _accountStatusText.color = theme.ButtonText;
+			if (_myFriendCodeText != null) _myFriendCodeText.color = theme.AccentText;
+			if (_friendsStatusText != null) _friendsStatusText.color = theme.AccentText;
+			if (_friendsListText != null) _friendsListText.color = theme.ButtonText;
+			if (_accountModalStatusText != null) _accountModalStatusText.color = theme.AccentText;
+			if (_lbModeTitleText != null) _lbModeTitleText.color = theme.ButtonText;
+			if (_lbBodyText != null) _lbBodyText.color = theme.ButtonText;
+		}
+
+		private static void SetChildTextColor(GameObject root, string childName, Color col)
+		{
+			if (root == null) return;
+			Transform tr = root.transform.Find(childName);
+			if (tr == null) return;
+			TextMeshProUGUI tmp = tr.GetComponent<TextMeshProUGUI>();
+			if (tmp != null) tmp.color = col;
+		}
+
+		private async void RefreshLeaderboardModalAsync()
+		{
+			bool tr = ThemeManager.IsTurkish;
+			(string key, string trName, string enName)[] modes =
+			{
+				("queens_daily", "Günlük Queens", "Daily Queens"),
+				("patches_daily", "Günlük Patches", "Daily Patches"),
+				("wordle_tr", "Günlük Wordle (TR)", "Daily Wordle (TR)"),
+				("wordle_en", "Günlük Wordle (EN)", "Daily Wordle (EN)"),
+				("middle_tr", "Günlük Middle Word (TR)", "Daily Middle Word (TR)"),
+				("middle_en", "Günlük Middle Word (EN)", "Daily Middle Word (EN)"),
+				("ladder_tr", "Günlük Merdiven (TR)", "Daily Word Ladder (TR)"),
+				("ladder_en", "Günlük Merdiven (EN)", "Daily Word Ladder (EN)"),
+				("wheel_tr", "Günlük Çark (TR)", "Daily Word Wheel (TR)"),
+				("wheel_en", "Günlük Çark (EN)", "Daily Word Wheel (EN)")
+			};
+
+			var m = modes[Mathf.Clamp(_lbModeIndex, 0, modes.Length - 1)];
+			if (_lbModeTitleText != null) _lbModeTitleText.text = tr ? m.trName : m.enName;
+			if (_lbBodyText != null) _lbBodyText.text = tr ? "Yükleniyor..." : "Loading...";
+
+			string todayKey = DailySaveService.GetTodayKey();
+			List<DailyLeaderboardEntry> list = await SupabaseOnlineService.FetchDailyLeaderboardAsync(todayKey, m.key);
+			if (_lbBodyText == null) return;
+
+			if (list.Count == 0)
+			{
+				_lbBodyText.text = tr
+					? "Bugün için henüz kayıtlı skor yok.\nBu bulmacayı çözüp arkadaşlarınla yarışabilirsin!"
+					: "No scores recorded today yet.\nSolve today's puzzle to appear here!";
+				return;
+			}
+
+			StringBuilder sb = new StringBuilder();
+			for (int i = 0; i < list.Count; i++)
+			{
+				var item = list[i];
+				string meTag = item.isMe ? (tr ? " (Sen)" : " (You)") : string.Empty;
+				string status = item.won
+					? (!string.IsNullOrEmpty(item.scoreSummary) ? item.scoreSummary : $"{item.scoreValue}")
+					: (tr ? "Tamamlanamadı" : "DNF");
+				string hintTag = item.usedHint ? (tr ? " · İpucu" : " · Hint") : string.Empty;
+				sb.AppendLine($"#{i + 1}  {item.nickname}{meTag}   —   {status}{hintTag}");
+			}
+			_lbBodyText.text = sb.ToString();
+		}
+
+		private void RefreshFriendsModalUI()
+		{
+			bool tr = ThemeManager.IsTurkish;
+			var p = OnlineProfileService.Data;
+			if (_accountStatusText != null)
+			{
+				_accountStatusText.text = p.isRegistered
+					? (tr ? $"Hesap: {p.email}" : $"Account: {p.email}")
+					: (tr ? "Durum: Misafir (Anonim)" : "Status: Guest (Anonymous)");
+			}
+			if (_accountActionBtnText != null)
+			{
+				_accountActionBtnText.text = p.isRegistered
+					? (tr ? "Çıkış Yap" : "Sign Out")
+					: (tr ? "Giriş / Kayıt" : "Sign In / Up");
+			}
+			if (_myFriendCodeText != null)
+				_myFriendCodeText.text = tr ? $"Kodun: {p.friendCode}" : $"Your Code: {p.friendCode}";
+			if (_nicknameInput != null)
+				_nicknameInput.text = p.nickname;
+
+			if (_tabFriendsText != null)
+				_tabFriendsText.text = tr ? $"Arkadaşlar ({p.friends.Count})" : $"Friends ({p.friends.Count})";
+			if (_tabIncomingText != null)
+				_tabIncomingText.text = tr ? $"Gelen ({SupabaseOnlineService.IncomingRequests.Count})" : $"Incoming ({SupabaseOnlineService.IncomingRequests.Count})";
+			if (_tabOutgoingText != null)
+				_tabOutgoingText.text = tr ? $"Giden ({SupabaseOnlineService.OutgoingRequests.Count})" : $"Sent ({SupabaseOnlineService.OutgoingRequests.Count})";
+
+			RebuildSocialListUI();
+		}
+
+		private void RebuildSocialListUI()
+		{
+			if (_socialListContainer == null) return;
+			for (int i = _socialListContainer.childCount - 1; i >= 0; i--)
+				Destroy(_socialListContainer.GetChild(i).gameObject);
+
+			bool tr = ThemeManager.IsTurkish;
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			var p = OnlineProfileService.Data;
+
+			void AddEmptyLabel(string msg)
+			{
+				GameObject lbl = new GameObject("Empty", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
+				lbl.transform.SetParent(_socialListContainer, false);
+				lbl.GetComponent<LayoutElement>().preferredHeight = 90f;
+				TextMeshProUGUI tmp = lbl.GetComponent<TextMeshProUGUI>();
+				if (_sharedFont != null) tmp.font = _sharedFont;
+				tmp.text = msg;
+				tmp.fontSize = 22f;
+				tmp.alignment = TextAlignmentOptions.Center;
+				tmp.textWrappingMode = TextWrappingModes.Normal;
+				tmp.color = theme.ButtonText;
+			}
+
+			if (_socialTabIndex == 0)
+			{
+				if (p.friends == null || p.friends.Count == 0)
+				{
+					AddEmptyLabel(tr ? "Henüz ekli arkadaş yok." : "No friends yet.");
+					return;
+				}
+				foreach (var f in p.friends)
+				{
+					GameObject row = CreateSocialRow(f.nickname, f.friendCode);
+				}
+			}
+			else if (_socialTabIndex == 1)
+			{
+				var list = SupabaseOnlineService.IncomingRequests;
+				if (list.Count == 0)
+				{
+					AddEmptyLabel(tr ? "Gelen arkadaşlık isteği yok." : "No incoming requests.");
+					return;
+				}
+				foreach (var req in list)
+				{
+					long reqId = req.id;
+					GameObject row = CreateSocialRow(req.otherNickname, req.otherFriendCode);
+					GameObject acceptBtn = CreateHubButton(row.transform, "AcceptBtn", "✓",
+						new Vector2(0.76f, 0.5f), Vector2.zero, new Vector2(72f, 48f), async () =>
+						{
+							var (_, msg) = await SupabaseOnlineService.AcceptFriendRequestAsync(reqId, ThemeManager.IsTurkish);
+							RefreshFriendsModalUI();
+							if (_friendsStatusText != null) _friendsStatusText.text = msg;
+						});
+					acceptBtn.GetComponent<Image>().color = new Color(0.20f, 0.56f, 0.34f, 1f);
+
+					GameObject rejectBtn = CreateHubButton(row.transform, "RejectBtn", "✕",
+						new Vector2(0.91f, 0.5f), Vector2.zero, new Vector2(72f, 48f), async () =>
+						{
+							await SupabaseOnlineService.RejectOrCancelFriendRequestAsync(reqId);
+							RefreshFriendsModalUI();
+						});
+					rejectBtn.GetComponent<Image>().color = new Color(0.56f, 0.22f, 0.24f, 1f);
+				}
+			}
+			else
+			{
+				var list = SupabaseOnlineService.OutgoingRequests;
+				if (list.Count == 0)
+				{
+					AddEmptyLabel(tr ? "Giden bekleyen istek yok." : "No pending sent requests.");
+					return;
+				}
+				foreach (var req in list)
+				{
+					long reqId = req.id;
+					GameObject row = CreateSocialRow(req.otherNickname, req.otherFriendCode);
+					CreateHubButton(row.transform, "CancelBtn", tr ? "İptal" : "Cancel",
+						new Vector2(0.84f, 0.5f), Vector2.zero, new Vector2(140f, 46f), async () =>
+						{
+							await SupabaseOnlineService.RejectOrCancelFriendRequestAsync(reqId);
+							RefreshFriendsModalUI();
+						});
+				}
+			}
+		}
+
+		private GameObject CreateSocialRow(string nickname, string code)
+		{
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			GameObject row = new GameObject("SocialRow", typeof(RectTransform), typeof(Image), typeof(Outline), typeof(LayoutElement));
+			row.transform.SetParent(_socialListContainer, false);
+			row.GetComponent<LayoutElement>().preferredHeight = 62f;
+			RoundedSpriteProvider.Apply(row.GetComponent<Image>(), theme.ButtonBg, 12);
+			Outline ol = row.GetComponent<Outline>();
+			ol.effectColor = theme.ButtonBorder;
+			ol.effectDistance = new Vector2(1.5f, 1.5f);
+
+			TextMeshProUGUI t = CreateTextLabel(row.transform, "Info", $"{nickname}  ({code})", 22f,
+				new Vector2(0.36f, 0.5f), new Vector2(420f, 50f), theme.ButtonText);
+			t.alignment = TextAlignmentOptions.MidlineLeft;
+			t.enableAutoSizing = true;
+			t.fontSizeMin = 15f;
+			t.fontSizeMax = 22f;
+			return row;
 		}
 
 		private void RefreshDailyMenuUI()
@@ -914,17 +1675,30 @@ namespace Queens.UI
 					HideAllPanels();
 					_wordLadderController?.OpenDailyWordLadder(WordleLanguage.EN, todayKey, DailySaveService.GetDeterministicSeed(todayKey, "ladder_en"));
 					ThemeManager.ApplyToScene(_canvasRoot, _menuBackdrop);
+				}),
+				("wheel_tr", "Günlük Çark (TR)", "Daily Word Wheel (TR)", () =>
+				{
+					HideAllPanels();
+					_wordWheelController?.OpenDailyWordWheel(WordleLanguage.TR, todayKey);
+					ThemeManager.ApplyToScene(_canvasRoot, _menuBackdrop);
+				}),
+				("wheel_en", "Günlük Çark (EN)", "Daily Word Wheel (EN)", () =>
+				{
+					HideAllPanels();
+					_wordWheelController?.OpenDailyWordWheel(WordleLanguage.EN, todayKey);
+					ThemeManager.ApplyToScene(_canvasRoot, _menuBackdrop);
 				})
 			};
 
 			foreach (var e in entries)
 			{
 				DailyPuzzleResult res = DailySaveService.GetResult(todayKey, e.modeKey);
+				bool inProgress = (res == null || !res.completed) && IsDailySessionInProgress(e.modeKey, todayKey);
 				string baseTitle = tr ? e.trName : e.enName;
 				string statusBadge;
 				if (res == null || !res.completed)
 				{
-					statusBadge = tr ? "Oyna" : "Play";
+					statusBadge = inProgress ? (tr ? "Devam Et" : "In Progress") : (tr ? "Oyna" : "Play");
 				}
 				else if (res.won)
 				{
@@ -979,6 +1753,59 @@ namespace Queens.UI
 					if (img != null)
 						img.color = res.won ? new Color(0.18f, 0.36f, 0.27f, 1f) : new Color(0.32f, 0.19f, 0.22f, 1f);
 				}
+				else if (inProgress)
+				{
+					Image img = btn.GetComponent<Image>();
+					if (img != null)
+					{
+						bool isLight = ThemeManager.CurrentTheme.Id == "daylight";
+						img.color = isLight ? new Color(0.95f, 0.84f, 0.54f, 1f) : new Color(0.42f, 0.31f, 0.14f, 1f);
+					}
+					Outline ol = btn.GetComponent<Outline>();
+					if (ol != null)
+						ol.effectColor = new Color(0.90f, 0.66f, 0.22f, 1f);
+				}
+			}
+		}
+
+		private static bool IsDailySessionInProgress(string modeKey, string todayKey)
+		{
+			switch (modeKey)
+			{
+				case "queens_daily":
+					var q6 = SessionSaveService.GetQueensSession(6, isDaily: true);
+					var q7 = SessionSaveService.GetQueensSession(7, isDaily: true);
+					return (q6 != null && q6.hasActiveGame && q6.dateKey == todayKey) ||
+					       (q7 != null && q7.hasActiveGame && q7.dateKey == todayKey);
+				case "patches_daily":
+					var p = SessionSaveService.GetDailyPatchesSession();
+					return p != null && p.hasActiveGame && p.dateKey == todayKey;
+				case "wordle_tr":
+					var wt = SessionSaveService.GetWordleSession(WordleLanguage.TR, isDaily: true);
+					return wt != null && wt.hasActiveGame && wt.dateKey == todayKey;
+				case "wordle_en":
+					var we = SessionSaveService.GetWordleSession(WordleLanguage.EN, isDaily: true);
+					return we != null && we.hasActiveGame && we.dateKey == todayKey;
+				case "middle_tr":
+					var mt = SessionSaveService.GetMiddleWordSession(WordleLanguage.TR, isDaily: true);
+					return mt != null && mt.hasActiveGame && mt.dateKey == todayKey;
+				case "middle_en":
+					var me = SessionSaveService.GetMiddleWordSession(WordleLanguage.EN, isDaily: true);
+					return me != null && me.hasActiveGame && me.dateKey == todayKey;
+				case "ladder_tr":
+					var lt = SessionSaveService.GetWordLadderSession(WordleLanguage.TR, isDaily: true);
+					return lt != null && lt.hasActiveGame && lt.dateKey == todayKey;
+				case "ladder_en":
+					var le = SessionSaveService.GetWordLadderSession(WordleLanguage.EN, isDaily: true);
+					return le != null && le.hasActiveGame && le.dateKey == todayKey;
+				case "wheel_tr":
+					var wht = SessionSaveService.GetWordWheelSession(WordleLanguage.TR, isDaily: true);
+					return wht != null && wht.hasActiveGame && wht.dateKey == todayKey;
+				case "wheel_en":
+					var whe = SessionSaveService.GetWordWheelSession(WordleLanguage.EN, isDaily: true);
+					return whe != null && whe.hasActiveGame && whe.dateKey == todayKey;
+				default:
+					return false;
 			}
 		}
 
@@ -1091,31 +1918,36 @@ namespace Queens.UI
 			CreateLabel(_settingsPanel.transform, "SettingsTitle", "AYARLAR", 48f, new Vector2(0.5f, 0.88f), new Vector2(600f, 90f), new Color(0.95f, 0.80f, 0.48f, 1f));
 			CreateHubButton(_settingsPanel.transform, "SettingsBackBtn", "Geri", new Vector2(0f, 1f), new Vector2(110f, -80f), new Vector2(150f, 80f), OnSettingsBackClicked);
 
-			GameObject autoCrossBtn = CreateHubButton(_settingsPanel.transform, "AutoCrossBtn", "", new Vector2(0.5f, 0.785f), Vector2.zero, new Vector2(580f, 68f), ToggleAutoCross);
+			GameObject autoCrossBtn = CreateHubButton(_settingsPanel.transform, "AutoCrossBtn", "", new Vector2(0.5f, 0.805f), Vector2.zero, new Vector2(580f, 58f), ToggleAutoCross);
 			_autoCrossBtnText = autoCrossBtn.GetComponentInChildren<TextMeshProUGUI>();
 
-			GameObject vibBtn = CreateHubButton(_settingsPanel.transform, "VibrationBtn", "", new Vector2(0.5f, 0.700f), Vector2.zero, new Vector2(580f, 68f), ToggleVibration);
+			GameObject soundBtn = CreateHubButton(_settingsPanel.transform, "SoundBtn", "", new Vector2(0.5f, 0.733f), Vector2.zero, new Vector2(580f, 58f), ToggleSound);
+			_soundBtnText = soundBtn.GetComponentInChildren<TextMeshProUGUI>();
+
+			CreateSoundVolumeSliderRow(_settingsPanel.transform, new Vector2(0.5f, 0.661f), new Vector2(580f, 58f));
+
+			GameObject vibBtn = CreateHubButton(_settingsPanel.transform, "VibrationBtn", "", new Vector2(0.5f, 0.589f), Vector2.zero, new Vector2(580f, 58f), ToggleVibration);
 			_vibrationBtnText = vibBtn.GetComponentInChildren<TextMeshProUGUI>();
 
-			GameObject themeBtn = CreateHubButton(_settingsPanel.transform, "ThemeBtn", "", new Vector2(0.5f, 0.615f), Vector2.zero, new Vector2(580f, 68f), CycleTheme);
+			GameObject themeBtn = CreateHubButton(_settingsPanel.transform, "ThemeBtn", "", new Vector2(0.5f, 0.517f), Vector2.zero, new Vector2(580f, 58f), CycleTheme);
 			_themeBtnText = themeBtn.GetComponentInChildren<TextMeshProUGUI>();
 
-			GameObject bgBtn = CreateHubButton(_settingsPanel.transform, "BackgroundBtn", "", new Vector2(0.5f, 0.530f), Vector2.zero, new Vector2(580f, 68f), CycleBackground);
+			GameObject bgBtn = CreateHubButton(_settingsPanel.transform, "BackgroundBtn", "", new Vector2(0.5f, 0.445f), Vector2.zero, new Vector2(580f, 58f), CycleBackground);
 			_bgBtnText = bgBtn.GetComponentInChildren<TextMeshProUGUI>();
 
-			GameObject queensPalBtn = CreateHubButton(_settingsPanel.transform, "QueensPaletteBtn", "", new Vector2(0.5f, 0.445f), Vector2.zero, new Vector2(580f, 68f), CycleQueensPalette);
+			GameObject queensPalBtn = CreateHubButton(_settingsPanel.transform, "QueensPaletteBtn", "", new Vector2(0.5f, 0.373f), Vector2.zero, new Vector2(580f, 58f), CycleQueensPalette);
 			_queensPaletteBtnText = queensPalBtn.GetComponentInChildren<TextMeshProUGUI>();
 
-			GameObject patchesPalBtn = CreateHubButton(_settingsPanel.transform, "PatchesPaletteBtn", "", new Vector2(0.5f, 0.360f), Vector2.zero, new Vector2(580f, 68f), CyclePatchesPalette);
+			GameObject patchesPalBtn = CreateHubButton(_settingsPanel.transform, "PatchesPaletteBtn", "", new Vector2(0.5f, 0.301f), Vector2.zero, new Vector2(580f, 58f), CyclePatchesPalette);
 			_patchesPaletteBtnText = patchesPalBtn.GetComponentInChildren<TextMeshProUGUI>();
 
-			GameObject fpsBtn = CreateHubButton(_settingsPanel.transform, "FpsBtn", "", new Vector2(0.5f, 0.275f), Vector2.zero, new Vector2(580f, 68f), CycleTargetFps);
+			GameObject fpsBtn = CreateHubButton(_settingsPanel.transform, "FpsBtn", "", new Vector2(0.5f, 0.229f), Vector2.zero, new Vector2(580f, 58f), CycleTargetFps);
 			_fpsBtnText = fpsBtn.GetComponentInChildren<TextMeshProUGUI>();
 
-			GameObject langBtn = CreateHubButton(_settingsPanel.transform, "AppLangBtn", "", new Vector2(0.5f, 0.190f), Vector2.zero, new Vector2(580f, 68f), ToggleAppLanguage);
+			GameObject langBtn = CreateHubButton(_settingsPanel.transform, "AppLangBtn", "", new Vector2(0.5f, 0.157f), Vector2.zero, new Vector2(580f, 58f), ToggleAppLanguage);
 			_appLangBtnText = langBtn.GetComponentInChildren<TextMeshProUGUI>();
 
-			GameObject resetBtn = CreateHubButton(_settingsPanel.transform, "ResetStatsBtn", "İstatistikleri Sıfırla", new Vector2(0.5f, 0.100f), Vector2.zero, new Vector2(580f, 68f), OpenResetConfirmModal);
+			GameObject resetBtn = CreateHubButton(_settingsPanel.transform, "ResetStatsBtn", "İstatistikleri Sıfırla", new Vector2(0.5f, 0.085f), Vector2.zero, new Vector2(580f, 58f), OpenResetConfirmModal);
 			_resetStatsBtnText = resetBtn.GetComponentInChildren<TextMeshProUGUI>();
 
 			BuildResetConfirmModal();
@@ -1209,6 +2041,8 @@ namespace Queens.UI
 		{
 			ThemeManager.CycleTheme();
 			ThemeManager.ApplyToScene(_canvasRoot, _menuBackdrop);
+			_wordWheelController?.RefreshThemeColors();
+			RefreshSocialThemeColors();
 			RefreshSettingsUI();
 		}
 
@@ -1217,6 +2051,108 @@ namespace Queens.UI
 			ThemeManager.CycleBackground();
 			ThemeManager.ApplyToScene(_canvasRoot, _menuBackdrop);
 			RefreshSettingsUI();
+		}
+
+		private void ToggleSound()
+		{
+			StatsSaveService.Data.soundEnabled = !StatsSaveService.Data.soundEnabled;
+			StatsSaveService.Save();
+			RefreshSettingsUI();
+			if (StatsSaveService.Data.soundEnabled) SoundManager.PlayTap();
+		}
+
+		private void CreateSoundVolumeSliderRow(Transform parent, Vector2 anchor, Vector2 size)
+		{
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			GameObject row = new GameObject("SoundVolumeRow", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline));
+			_soundVolumeRowObj = row;
+			row.transform.SetParent(parent, false);
+			RectTransform rrt = row.GetComponent<RectTransform>();
+			rrt.anchorMin = anchor;
+			rrt.anchorMax = anchor;
+			rrt.pivot = new Vector2(0.5f, 0.5f);
+			rrt.sizeDelta = size;
+			RoundedSpriteProvider.Apply(row.GetComponent<Image>(), theme.ButtonBg, 14);
+			Outline ol = row.GetComponent<Outline>();
+			ol.effectColor = theme.ButtonBorder;
+			ol.effectDistance = new Vector2(2f, 2f);
+
+			CreateLabel(row.transform, "VolLabel", "", 22f, new Vector2(0.24f, 0.5f), new Vector2(220f, 44f), theme.ButtonText);
+			_soundVolumeBtnText = row.transform.Find("VolLabel").GetComponent<TextMeshProUGUI>();
+			_soundVolumeBtnText.alignment = TextAlignmentOptions.Left;
+
+			GameObject sliderObj = new GameObject("VolumeSlider", typeof(RectTransform), typeof(Slider));
+			sliderObj.transform.SetParent(row.transform, false);
+			RectTransform srt = sliderObj.GetComponent<RectTransform>();
+			srt.anchorMin = new Vector2(0.45f, 0.5f);
+			srt.anchorMax = new Vector2(0.95f, 0.5f);
+			srt.pivot = new Vector2(0.5f, 0.5f);
+			srt.sizeDelta = new Vector2(0f, 36f);
+
+			// Track BG
+			GameObject bgObj = new GameObject("Background", typeof(RectTransform), typeof(Image));
+			bgObj.transform.SetParent(sliderObj.transform, false);
+			RectTransform bgrt = bgObj.GetComponent<RectTransform>();
+			bgrt.anchorMin = new Vector2(0f, 0.35f);
+			bgrt.anchorMax = new Vector2(1f, 0.65f);
+			bgrt.offsetMin = Vector2.zero;
+			bgrt.offsetMax = Vector2.zero;
+			_soundVolumeTrackImg = bgObj.GetComponent<Image>();
+			RoundedSpriteProvider.Apply(_soundVolumeTrackImg, new Color(0.18f, 0.16f, 0.24f, 1f), 6);
+
+			// Fill Area
+			GameObject fillArea = new GameObject("Fill Area", typeof(RectTransform));
+			fillArea.transform.SetParent(sliderObj.transform, false);
+			RectTransform fart = fillArea.GetComponent<RectTransform>();
+			fart.anchorMin = new Vector2(0f, 0.35f);
+			fart.anchorMax = new Vector2(1f, 0.65f);
+			fart.offsetMin = Vector2.zero;
+			fart.offsetMax = Vector2.zero;
+
+			GameObject fill = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+			fill.transform.SetParent(fillArea.transform, false);
+			RectTransform flrt = fill.GetComponent<RectTransform>();
+			flrt.anchorMin = Vector2.zero;
+			flrt.anchorMax = Vector2.one;
+			flrt.offsetMin = Vector2.zero;
+			flrt.offsetMax = Vector2.zero;
+			_soundVolumeFillImg = fill.GetComponent<Image>();
+			RoundedSpriteProvider.Apply(_soundVolumeFillImg, theme.AccentText, 6);
+
+			// Handle Slide Area
+			GameObject handleArea = new GameObject("Handle Slide Area", typeof(RectTransform));
+			handleArea.transform.SetParent(sliderObj.transform, false);
+			RectTransform hart = handleArea.GetComponent<RectTransform>();
+			hart.anchorMin = Vector2.zero;
+			hart.anchorMax = Vector2.one;
+			hart.offsetMin = new Vector2(10f, 0f);
+			hart.offsetMax = new Vector2(-10f, 0f);
+
+			GameObject handle = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+			handle.transform.SetParent(handleArea.transform, false);
+			RectTransform hrt = handle.GetComponent<RectTransform>();
+			hrt.sizeDelta = new Vector2(28f, 28f);
+			_soundVolumeHandleImg = handle.GetComponent<Image>();
+			RoundedSpriteProvider.Apply(_soundVolumeHandleImg, Color.white, 14);
+
+			_soundVolumeSlider = sliderObj.GetComponent<Slider>();
+			_soundVolumeSlider.fillRect = flrt;
+			_soundVolumeSlider.handleRect = hrt;
+			_soundVolumeSlider.minValue = 0f;
+			_soundVolumeSlider.maxValue = 1f;
+			_soundVolumeSlider.value = Mathf.Clamp01(StatsSaveService.Data.soundVolume);
+			_soundVolumeSlider.onValueChanged.AddListener(OnSoundVolumeChanged);
+		}
+
+		private void OnSoundVolumeChanged(float val)
+		{
+			StatsSaveService.Data.soundVolume = Mathf.Clamp01(val);
+			StatsSaveService.Save();
+			if (_soundVolumeBtnText != null)
+			{
+				int volPct = Mathf.RoundToInt(StatsSaveService.Data.soundVolume * 100f);
+				_soundVolumeBtnText.text = ThemeManager.IsTurkish ? $"Ses Düzeyi: %{volPct}" : $"Volume: {volPct}%";
+			}
 		}
 
 		private void CycleQueensPalette()
@@ -1269,6 +2205,31 @@ namespace Queens.UI
 				string vibText = StatsSaveService.Data.vibrationEnabled ? (tr ? "AÇIK" : "ON") : (tr ? "KAPALI" : "OFF");
 				_vibrationBtnText.text = tr ? $"Klavye Titreşimi: {vibText}" : $"Keyboard Vibration: {vibText}";
 			}
+			if (_soundBtnText != null)
+			{
+				string sndText = StatsSaveService.Data.soundEnabled ? (tr ? "AÇIK" : "ON") : (tr ? "KAPALI" : "OFF");
+				_soundBtnText.text = tr ? $"Ses Efektleri: {sndText}" : $"Sound Effects: {sndText}";
+			}
+			if (_soundVolumeBtnText != null)
+			{
+				int volPct = Mathf.RoundToInt(Mathf.Clamp01(StatsSaveService.Data.soundVolume) * 100f);
+				_soundVolumeBtnText.text = tr ? $"Ses Düzeyi: %{volPct}" : $"Volume: {volPct}%";
+			}
+			if (_soundVolumeSlider != null)
+				_soundVolumeSlider.SetValueWithoutNotify(Mathf.Clamp01(StatsSaveService.Data.soundVolume));
+			if (_soundVolumeRowObj != null)
+			{
+				ThemePalette t = ThemeManager.CurrentTheme;
+				Image rImg = _soundVolumeRowObj.GetComponent<Image>();
+				if (rImg != null) rImg.color = t.ButtonBg;
+				Outline rOl = _soundVolumeRowObj.GetComponent<Outline>();
+				if (rOl != null) rOl.effectColor = t.ButtonBorder;
+				if (_soundVolumeBtnText != null) _soundVolumeBtnText.color = t.ButtonText;
+				if (_soundVolumeTrackImg != null)
+					_soundVolumeTrackImg.color = t.Id == "daylight" ? new Color(0.82f, 0.78f, 0.72f, 1f) : new Color(0.18f, 0.16f, 0.24f, 1f);
+				if (_soundVolumeFillImg != null) _soundVolumeFillImg.color = t.AccentText;
+				if (_soundVolumeHandleImg != null) _soundVolumeHandleImg.color = t.Id == "daylight" ? t.AccentText : Color.white;
+			}
 			if (_themeBtnText != null)
 				_themeBtnText.text = tr ? $"Tema: {ThemeManager.CurrentTheme.GetName(true)}" : $"Theme: {ThemeManager.CurrentTheme.GetName(false)}";
 			if (_bgBtnText != null)
@@ -1291,8 +2252,13 @@ namespace Queens.UI
 
 			SetChildText(_homeMenuPanel, "PlayBtn", tr ? "OYNA" : "PLAY");
 			SetChildText(_homeMenuPanel, "DailyBtn", tr ? "GÜNLÜK BULMACALAR" : "DAILY PUZZLES");
+			SetChildText(_homeMenuPanel, "SocialBtn", tr ? "SOSYAL" : "SOCIAL");
 			SetChildText(_homeMenuPanel, "StatsBtn", tr ? "İSTATİSTİKLER" : "STATS");
 			SetChildText(_homeMenuPanel, "SettingsBtn", tr ? "AYARLAR" : "SETTINGS");
+
+			SetChildText(_socialPanel, "SocialTitle", tr ? "SOSYAL & HESAP" : "SOCIAL & ACCOUNT");
+			SetChildText(_socialPanel, "SocialBackBtn", tr ? "Geri" : "Back");
+			SetChildText(_dailyMenuPanel, "DailyRankBtn", tr ? "Sıralama" : "Ranking");
 
 			SetChildText(_dailyMenuPanel, "DailyTitle", tr ? "GÜNLÜK BULMACALAR" : "DAILY PUZZLES");
 			SetChildText(_dailyMenuPanel, "DailyBackBtn", tr ? "Geri" : "Back");
@@ -1366,7 +2332,7 @@ namespace Queens.UI
 			}
 
 			PlayerStatsData d = StatsSaveService.Data;
-			int totalWins = d.queens6Solved + d.queens7Solved + d.patches6Solved + d.patches7Solved + d.wordleWon + d.middleWon + d.ladderWon;
+			int totalWins = d.queens6Solved + d.queens7Solved + d.patches6Solved + d.patches7Solved + d.wordleWon + d.middleWon + d.ladderWon + d.wheelWon;
 			bool tr = ThemeManager.IsTurkish;
 			ThemePalette theme = ThemeManager.CurrentTheme;
 			bool isLight = theme.Id == "daylight";
@@ -1438,6 +2404,18 @@ namespace Queens.UI
 				(tr ? "ORT. ADIM" : "AVG STEPS", $"{avgSteps:0.0}", blueAccent)
 			});
 
+			// 5b. KELİME ÇARKI KARTI
+			AddStatsSectionHeader(tr ? "KELİME ÇARKI" : "WORD WHEEL");
+			int wheelWinRate = d.wheelPlayed > 0 ? Mathf.RoundToInt((d.wheelWon * 100f) / d.wheelPlayed) : 0;
+			AddStatsKpiRow(new (string label, string val, Color accent)[]
+			{
+				(tr ? "OYNANAN" : "PLAYED", d.wheelPlayed.ToString(), primaryText),
+				(tr ? "KAZANMA" : "WIN %", $"%{wheelWinRate}", greenAccent),
+				(tr ? "KELİME" : "WORDS", d.wheelWordsFound.ToString(), queensAccent),
+				("BONUS", d.wheelBonusWords.ToString(), blueAccent),
+				(tr ? "SERİ" : "STREAK", d.wheelCurrentStreak.ToString(), theme.AccentText)
+			});
+
 			// 6. SON ÇÖZÜLEN KELİMELER (Çip Grid)
 			AddStatsSectionHeader(tr ? "SON ÇÖZÜLEN KELİMELER" : "RECENT SOLVED WORDS");
 			if (d.solvedWords.Count == 0)
@@ -1447,6 +2425,17 @@ namespace Queens.UI
 			else
 			{
 				AddSolvedWordsChipGrid(d.solvedWords);
+			}
+
+			// 7. SON BONUS KELİMELER (Çip Grid)
+			AddStatsSectionHeader(tr ? "BULUNAN BONUS KELİMELER" : "DISCOVERED BONUS WORDS");
+			if (d.recentBonusWords == null || d.recentBonusWords.Count == 0)
+			{
+				AddStatsTextBlock(tr ? "• Henüz bonus kelime bulunamadı." : "• No bonus words found yet.");
+			}
+			else
+			{
+				AddSolvedWordsChipGrid(d.recentBonusWords);
 			}
 
 			_statsContentRoot.anchoredPosition = Vector2.zero;
@@ -1671,38 +2660,131 @@ namespace Queens.UI
 		private void AddWordleDistributionBlock(string title, int played, int won, int streak, int bestStreak, int[] dist)
 		{
 			int winRate = played > 0 ? Mathf.RoundToInt((won / (float)played) * 100f) : 0;
-			AddStatsSectionHeader(title);
 			bool tr = ThemeManager.IsTurkish;
 			ThemePalette theme = ThemeManager.CurrentTheme;
 			bool isLight = theme.Id == "daylight";
 			Color greenAccent = isLight ? new Color(0.10f, 0.50f, 0.26f, 1f) : new Color(0.42f, 0.86f, 0.58f, 1f);
-			Color orangeAccent = isLight ? new Color(0.72f, 0.34f, 0.08f, 1f) : new Color(0.95f, 0.65f, 0.36f, 1f);
-			AddStatsKpiRow(new (string label, string val, Color accent)[]
+
+			// Kompakt tıklanabilir özet kartı (tıklayınca tahmin dağılımını açar/kapatır)
+			GameObject card = new GameObject($"CollapseCard_{title}", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline), typeof(Button), typeof(LayoutElement));
+			card.transform.SetParent(_statsContentRoot, false);
+			LayoutElement cLe = card.GetComponent<LayoutElement>();
+			cLe.minHeight = 92f;
+			cLe.preferredHeight = 92f;
+			Color cardBg = isLight ? new Color(0.95f, 0.92f, 0.87f, 0.98f) : Color.Lerp(theme.BarBg, theme.ButtonBg, 0.55f);
+			RoundedSpriteProvider.Apply(card.GetComponent<Image>(), cardBg, 16);
+			Outline ol = card.GetComponent<Outline>();
+			ol.effectColor = theme.ButtonBorder;
+			ol.effectDistance = new Vector2(2f, 2f);
+
+			// Sol dekoratif vurgu çubuğu
+			GameObject strip = new GameObject("Strip", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+			strip.transform.SetParent(card.transform, false);
+			RectTransform stRt = strip.GetComponent<RectTransform>();
+			stRt.anchorMin = new Vector2(0f, 0.16f);
+			stRt.anchorMax = new Vector2(0f, 0.84f);
+			stRt.pivot = new Vector2(0f, 0.5f);
+			stRt.anchoredPosition = new Vector2(12f, 0f);
+			stRt.sizeDelta = new Vector2(7f, 0f);
+			RoundedSpriteProvider.Apply(strip.GetComponent<Image>(), theme.AccentText, 4);
+
+			// Başlık
+			GameObject tObj = new GameObject("Title", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+			tObj.transform.SetParent(card.transform, false);
+			RectTransform tRt = tObj.GetComponent<RectTransform>();
+			tRt.anchorMin = new Vector2(0f, 0.50f);
+			tRt.anchorMax = new Vector2(0.86f, 0.94f);
+			tRt.offsetMin = new Vector2(30f, 0f);
+			tRt.offsetMax = new Vector2(0f, -4f);
+			TextMeshProUGUI tTmp = tObj.GetComponent<TextMeshProUGUI>();
+			if (_sharedFont != null) tTmp.font = _sharedFont;
+			tTmp.text = title;
+			tTmp.fontSize = 24f;
+			tTmp.fontStyle = FontStyles.Bold;
+			tTmp.alignment = TextAlignmentOptions.MidlineLeft;
+			tTmp.color = theme.AccentText;
+			tTmp.raycastTarget = false;
+
+			// Kompakt alt özet
+			GameObject sObj = new GameObject("Summary", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+			sObj.transform.SetParent(card.transform, false);
+			RectTransform sRt = sObj.GetComponent<RectTransform>();
+			sRt.anchorMin = new Vector2(0f, 0.06f);
+			sRt.anchorMax = new Vector2(0.86f, 0.50f);
+			sRt.offsetMin = new Vector2(30f, 4f);
+			sRt.offsetMax = Vector2.zero;
+			TextMeshProUGUI sTmp = sObj.GetComponent<TextMeshProUGUI>();
+			if (_sharedFont != null) sTmp.font = _sharedFont;
+			sTmp.text = tr
+				? $"{played} Oyun   •   %{winRate} Başarı   •   Seri: {streak}   •   Rekor: {bestStreak}"
+				: $"{played} Played   •   {winRate}% Win   •   Streak: {streak}   •   Best: {bestStreak}";
+			sTmp.fontSize = 20f;
+			sTmp.fontStyle = FontStyles.Bold;
+			sTmp.alignment = TextAlignmentOptions.MidlineLeft;
+			sTmp.color = played > 0 ? theme.ButtonText : Color.Lerp(theme.ButtonText, Color.gray, 0.4f);
+			sTmp.enableAutoSizing = true;
+			sTmp.fontSizeMin = 14f;
+			sTmp.fontSizeMax = 20f;
+			sTmp.raycastTarget = false;
+
+			// Sağ ok ikonu (▼ / ▲)
+			GameObject chevObj = new GameObject("Chevron", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+			chevObj.transform.SetParent(card.transform, false);
+			RectTransform cRt = chevObj.GetComponent<RectTransform>();
+			cRt.anchorMin = new Vector2(0.86f, 0f);
+			cRt.anchorMax = new Vector2(1f, 1f);
+			cRt.offsetMin = Vector2.zero;
+			cRt.offsetMax = new Vector2(-14f, 0f);
+			TextMeshProUGUI chevTmp = chevObj.GetComponent<TextMeshProUGUI>();
+			if (_sharedFont != null) chevTmp.font = _sharedFont;
+			chevTmp.text = "+";
+			chevTmp.fontSize = 32f;
+			chevTmp.fontStyle = FontStyles.Bold;
+			chevTmp.alignment = TextAlignmentOptions.Center;
+			chevTmp.color = greenAccent;
+			chevTmp.raycastTarget = false;
+
+			// Açılır detay konteyneri (varsayılan kapalı — üstüne basınca açılır)
+			GameObject detailsObj = new GameObject($"Details_{title}", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter), typeof(LayoutElement));
+			detailsObj.transform.SetParent(_statsContentRoot, false);
+			VerticalLayoutGroup dv = detailsObj.GetComponent<VerticalLayoutGroup>();
+			dv.spacing = 8f;
+			dv.padding = new RectOffset(8, 8, 4, 8);
+			dv.childControlWidth = true;
+			dv.childControlHeight = true;
+			dv.childForceExpandWidth = true;
+			dv.childForceExpandHeight = false;
+			detailsObj.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+			if (dist != null && dist.Length > 0)
 			{
-				(tr ? "OYNANAN" : "PLAYED", played.ToString(), theme.ButtonText),
-				(tr ? "KAZANMA" : "WIN %", $"%{winRate}", greenAccent),
-				(tr ? "SERİ" : "STREAK", streak.ToString(), theme.AccentText),
-				(tr ? "REKOR" : "BEST", bestStreak.ToString(), orangeAccent)
+				int maxVal = 1;
+				for (int i = 0; i < dist.Length; i++)
+				{
+					if (dist[i] > maxVal) maxVal = dist[i];
+				}
+				for (int i = 0; i < dist.Length; i++)
+				{
+					AddDistributionBarRow(i + 1, dist[i], maxVal, detailsObj.transform);
+				}
+			}
+
+			detailsObj.SetActive(false);
+
+			card.GetComponent<Button>().onClick.AddListener(() =>
+			{
+				SoundManager.PlayTap();
+				bool next = !detailsObj.activeSelf;
+				detailsObj.SetActive(next);
+				chevTmp.text = next ? "−" : "+";
+				LayoutRebuilder.ForceRebuildLayoutImmediate(_statsContentRoot);
 			});
-
-			if (dist == null || dist.Length == 0) return;
-
-			int maxVal = 1;
-			for (int i = 0; i < dist.Length; i++)
-			{
-				if (dist[i] > maxVal) maxVal = dist[i];
-			}
-
-			for (int i = 0; i < dist.Length; i++)
-			{
-				AddDistributionBarRow(i + 1, dist[i], maxVal);
-			}
 		}
 
-		private void AddDistributionBarRow(int guessNum, int count, int maxVal)
+		private void AddDistributionBarRow(int guessNum, int count, int maxVal, Transform targetParent = null)
 		{
 			GameObject rowObj = new GameObject($"BarRow_{guessNum}", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
-			rowObj.transform.SetParent(_statsContentRoot, false);
+			rowObj.transform.SetParent(targetParent != null ? targetParent : _statsContentRoot, false);
 			rowObj.GetComponent<LayoutElement>().minHeight = 36f;
 
 			HorizontalLayoutGroup hLayout = rowObj.GetComponent<HorizontalLayoutGroup>();
@@ -1764,15 +2846,48 @@ namespace Queens.UI
 
 		private void AddStatsSectionHeader(string title)
 		{
+			GameObject row = new GameObject("HeaderRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+			row.transform.SetParent(_statsContentRoot, false);
+			row.GetComponent<LayoutElement>().minHeight = 46f;
+			row.GetComponent<LayoutElement>().preferredHeight = 46f;
+			HorizontalLayoutGroup hl = row.GetComponent<HorizontalLayoutGroup>();
+			hl.spacing = 12f;
+			hl.childAlignment = TextAnchor.MiddleLeft;
+			hl.childControlWidth = true;
+			hl.childControlHeight = false;
+			hl.childForceExpandWidth = false;
+			hl.childForceExpandHeight = false;
+
+			GameObject badge = new GameObject("AccentDot", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(LayoutElement));
+			badge.transform.SetParent(row.transform, false);
+			badge.GetComponent<RectTransform>().sizeDelta = new Vector2(8f, 28f);
+			LayoutElement ble = badge.GetComponent<LayoutElement>();
+			ble.minWidth = 8f;
+			ble.preferredWidth = 8f;
+			ble.minHeight = 28f;
+			ble.preferredHeight = 28f;
+			RoundedSpriteProvider.Apply(badge.GetComponent<Image>(), ThemeManager.CurrentTheme.AccentText, 4);
+
 			GameObject obj = new GameObject("Header", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI), typeof(LayoutElement));
-			obj.transform.SetParent(_statsContentRoot, false);
-			obj.GetComponent<LayoutElement>().minHeight = 40f;
+			obj.transform.SetParent(row.transform, false);
+			obj.GetComponent<RectTransform>().sizeDelta = new Vector2(760f, 42f);
+			LayoutElement tle = obj.GetComponent<LayoutElement>();
+			tle.minWidth = 400f;
+			tle.preferredWidth = 760f;
+			tle.flexibleWidth = 1f;
+			tle.minHeight = 42f;
+			tle.preferredHeight = 42f;
 
 			TextMeshProUGUI tmp = obj.GetComponent<TextMeshProUGUI>();
 			if (_sharedFont != null) tmp.font = _sharedFont;
 			tmp.text = title;
-			tmp.fontSize = 28f;
+			tmp.fontSize = 26f;
 			tmp.fontStyle = FontStyles.Bold;
+			tmp.textWrappingMode = TextWrappingModes.NoWrap;
+			tmp.enableAutoSizing = true;
+			tmp.fontSizeMin = 18f;
+			tmp.fontSizeMax = 26f;
+			tmp.alignment = TextAlignmentOptions.MidlineLeft;
 			tmp.color = ThemeManager.CurrentTheme.AccentText;
 		}
 
@@ -1818,7 +2933,274 @@ namespace Queens.UI
 
 		private void CreateSquareModeButton(Transform parent, string name, string label, Vector2 anchoredPos, System.Action onClick)
 		{
-			CreateHubButton(parent, name, label, new Vector2(0.5f, 0.5f), anchoredPos, new Vector2(200f, 200f), onClick);
+			GameObject btnObj = CreateHubButton(parent, name, label, new Vector2(0.5f, 0.5f), anchoredPos, new Vector2(270f, 270f), onClick);
+			TextMeshProUGUI tmp = btnObj.GetComponentInChildren<TextMeshProUGUI>(true);
+			if (tmp != null)
+			{
+				RectTransform lrt = tmp.GetComponent<RectTransform>();
+				lrt.anchorMin = new Vector2(0.06f, 0.05f);
+				lrt.anchorMax = new Vector2(0.94f, 0.31f);
+				lrt.offsetMin = Vector2.zero;
+				lrt.offsetMax = Vector2.zero;
+				tmp.enableAutoSizing = true;
+				tmp.fontSizeMin = 15f;
+				tmp.fontSizeMax = 24f;
+			}
+
+			BuildGameCardIcon(btnObj.transform, name);
+		}
+
+		private void BuildGameCardIcon(Transform cardParent, string cardName)
+		{
+			GameObject iconRoot = new GameObject("GameCardIcon", typeof(RectTransform));
+			iconRoot.transform.SetParent(cardParent, false);
+			RectTransform rt = iconRoot.GetComponent<RectTransform>();
+			rt.anchorMin = new Vector2(0.16f, 0.34f);
+			rt.anchorMax = new Vector2(0.84f, 0.90f);
+			rt.offsetMin = Vector2.zero;
+			rt.offsetMax = Vector2.zero;
+
+			ThemePalette theme = ThemeManager.CurrentTheme;
+			Color accent = theme.AccentText;
+
+			if (cardName == "QueensGameCard")
+			{
+				// 2x2 renkli mini Queens tahtası + ortada taç sembolü
+				Color[] pal = ThemeManager.CurrentQueensPalette.Colors;
+				Color[] cellCols = {
+					(pal != null && pal.Length > 0) ? pal[0] : new Color(0.86f, 0.52f, 0.48f, 1f),
+					(pal != null && pal.Length > 1) ? pal[1] : new Color(0.46f, 0.72f, 0.86f, 1f),
+					(pal != null && pal.Length > 2) ? pal[2] : new Color(0.56f, 0.80f, 0.56f, 1f),
+					(pal != null && pal.Length > 3) ? pal[3] : new Color(0.90f, 0.76f, 0.46f, 1f)
+				};
+				Vector4[] cellAnchors = {
+					new Vector4(0.10f, 0.52f, 0.48f, 0.90f),
+					new Vector4(0.52f, 0.52f, 0.90f, 0.90f),
+					new Vector4(0.10f, 0.10f, 0.48f, 0.48f),
+					new Vector4(0.52f, 0.10f, 0.90f, 0.48f)
+				};
+				for (int i = 0; i < 4; i++)
+				{
+					GameObject c = new GameObject($"QCell_{i}", typeof(RectTransform), typeof(Image));
+					c.transform.SetParent(rt, false);
+					RectTransform crt = c.GetComponent<RectTransform>();
+					crt.anchorMin = new Vector2(cellAnchors[i].x, cellAnchors[i].y);
+					crt.anchorMax = new Vector2(cellAnchors[i].z, cellAnchors[i].w);
+					crt.offsetMin = Vector2.zero;
+					crt.offsetMax = Vector2.zero;
+					Image ci = c.GetComponent<Image>();
+					ci.raycastTarget = false;
+					RoundedSpriteProvider.Apply(ci, cellCols[i], 8);
+				}
+
+				Sprite queenSp = gameController != null ? gameController.GetQueenSprite() : null;
+				if (queenSp != null)
+				{
+					GameObject imgObj = new GameObject("QueenIcon", typeof(RectTransform), typeof(Image), typeof(Outline));
+					imgObj.transform.SetParent(rt, false);
+					RectTransform irt = imgObj.GetComponent<RectTransform>();
+					irt.anchorMin = new Vector2(0.22f, 0.22f);
+					irt.anchorMax = new Vector2(0.78f, 0.78f);
+					irt.offsetMin = Vector2.zero;
+					irt.offsetMax = Vector2.zero;
+					Image qi = imgObj.GetComponent<Image>();
+					qi.sprite = queenSp;
+					qi.preserveAspect = true;
+					qi.color = Color.white;
+					qi.raycastTarget = false;
+					Outline qol = imgObj.GetComponent<Outline>();
+					qol.effectColor = new Color(0.08f, 0.06f, 0.10f, 0.75f);
+					qol.effectDistance = new Vector2(2f, 2f);
+					return;
+				}
+			}
+			else if (cardName == "PatchesGameCard")
+			{
+				Color[] cols = {
+					new Color(0.88f, 0.44f, 0.44f, 1f),
+					new Color(0.36f, 0.72f, 0.56f, 1f),
+					new Color(0.42f, 0.62f, 0.90f, 1f)
+				};
+				Vector4[] rects = {
+					new Vector4(0.08f, 0.52f, 0.48f, 0.92f),
+					new Vector4(0.52f, 0.52f, 0.92f, 0.92f),
+					new Vector4(0.08f, 0.08f, 0.92f, 0.46f)
+				};
+				for (int i = 0; i < 3; i++)
+				{
+					GameObject b = new GameObject($"P_{i}", typeof(RectTransform), typeof(Image));
+					b.transform.SetParent(rt, false);
+					RectTransform brt = b.GetComponent<RectTransform>();
+					brt.anchorMin = new Vector2(rects[i].x, rects[i].y);
+					brt.anchorMax = new Vector2(rects[i].z, rects[i].w);
+					brt.offsetMin = Vector2.zero;
+					brt.offsetMax = Vector2.zero;
+					Image img = b.GetComponent<Image>();
+					img.raycastTarget = false;
+					RoundedSpriteProvider.Apply(img, cols[i], 8);
+				}
+				return;
+			}
+			else if (cardName == "WordleGameCard")
+			{
+				Color green = new Color(0.24f, 0.62f, 0.40f, 1f);
+				Color yellow = new Color(0.82f, 0.62f, 0.20f, 1f);
+				Color gray = new Color(0.36f, 0.35f, 0.42f, 1f);
+				Color[] cols = { green, yellow, gray, green, green, green };
+				for (int r = 0; r < 2; r++)
+				{
+					for (int c = 0; c < 3; c++)
+					{
+						GameObject t = new GameObject($"W_{r}_{c}", typeof(RectTransform), typeof(Image));
+						t.transform.SetParent(rt, false);
+						RectTransform trt = t.GetComponent<RectTransform>();
+						float x0 = 0.08f + c * 0.29f;
+						float y0 = r == 0 ? 0.52f : 0.12f;
+						trt.anchorMin = new Vector2(x0, y0);
+						trt.anchorMax = new Vector2(x0 + 0.25f, y0 + 0.36f);
+						trt.offsetMin = Vector2.zero;
+						trt.offsetMax = Vector2.zero;
+						Image img = t.GetComponent<Image>();
+						img.raycastTarget = false;
+						RoundedSpriteProvider.Apply(img, cols[r * 3 + c], 6);
+					}
+				}
+				return;
+			}
+			else if (cardName == "MiddleGameCard")
+			{
+				Color[] cols = {
+					new Color(0.36f, 0.56f, 0.82f, 0.90f),
+					accent,
+					new Color(0.36f, 0.56f, 0.82f, 0.90f)
+				};
+				string[] glyphs = { "▼", "?", "▲" };
+				float[] ys = { 0.68f, 0.38f, 0.08f };
+				for (int i = 0; i < 3; i++)
+				{
+					GameObject bar = new GameObject($"M_{i}", typeof(RectTransform), typeof(Image));
+					bar.transform.SetParent(rt, false);
+					RectTransform brt = bar.GetComponent<RectTransform>();
+					float pad = i == 1 ? 0.16f : 0.08f;
+					brt.anchorMin = new Vector2(pad, ys[i]);
+					brt.anchorMax = new Vector2(1f - pad, ys[i] + 0.24f);
+					brt.offsetMin = Vector2.zero;
+					brt.offsetMax = Vector2.zero;
+					Image img = bar.GetComponent<Image>();
+					img.raycastTarget = false;
+					RoundedSpriteProvider.Apply(img, cols[i], 8);
+
+					GameObject gObj = new GameObject("G", typeof(RectTransform), typeof(TextMeshProUGUI));
+					gObj.transform.SetParent(bar.transform, false);
+					StretchFull(gObj.GetComponent<RectTransform>());
+					TextMeshProUGUI gtmp = gObj.GetComponent<TextMeshProUGUI>();
+					if (_sharedFont != null) gtmp.font = _sharedFont;
+					gtmp.text = glyphs[i];
+					gtmp.fontSize = 20f;
+					gtmp.fontStyle = FontStyles.Bold;
+					gtmp.alignment = TextAlignmentOptions.Center;
+					gtmp.color = i == 1 ? theme.BarBg : Color.white;
+					gtmp.raycastTarget = false;
+				}
+				return;
+			}
+			else if (cardName == "LadderGameCard")
+			{
+				Color[] cols = {
+					new Color(0.54f, 0.50f, 0.64f, 1f),
+					new Color(0.84f, 0.58f, 0.24f, 1f),
+					new Color(0.24f, 0.62f, 0.40f, 1f)
+				};
+				for (int i = 0; i < 3; i++)
+				{
+					GameObject step = new GameObject($"L_{i}", typeof(RectTransform), typeof(Image));
+					step.transform.SetParent(rt, false);
+					RectTransform srt = step.GetComponent<RectTransform>();
+					float x0 = 0.06f + i * 0.15f;
+					float y0 = 0.08f + i * 0.28f;
+					srt.anchorMin = new Vector2(x0, y0);
+					srt.anchorMax = new Vector2(x0 + 0.56f, y0 + 0.22f);
+					srt.offsetMin = Vector2.zero;
+					srt.offsetMax = Vector2.zero;
+					Image img = step.GetComponent<Image>();
+					img.raycastTarget = false;
+					RoundedSpriteProvider.Apply(img, cols[i], 7);
+				}
+				return;
+			}
+			else if (cardName == "WheelGameCard")
+			{
+				// Dış çark diski + halka + bağlama çizgileri + harf düğümleri
+				GameObject disc = new GameObject("Disc", typeof(RectTransform), typeof(Image));
+				disc.transform.SetParent(rt, false);
+				RectTransform drtDisc = disc.GetComponent<RectTransform>();
+				drtDisc.anchorMin = new Vector2(0.10f, 0.04f);
+				drtDisc.anchorMax = new Vector2(0.90f, 0.94f);
+				drtDisc.offsetMin = Vector2.zero;
+				drtDisc.offsetMax = Vector2.zero;
+				Image discImg = disc.GetComponent<Image>();
+				discImg.raycastTarget = false;
+				Color discCol = theme.BarBg;
+				discCol.a = 0.85f;
+				RoundedSpriteProvider.ApplyCircle(discImg, discCol);
+
+				GameObject ring = new GameObject("Ring", typeof(RectTransform), typeof(Image));
+				ring.transform.SetParent(disc.transform, false);
+				StretchFull(ring.GetComponent<RectTransform>());
+				Image rimg = ring.GetComponent<Image>();
+				rimg.raycastTarget = false;
+				RoundedSpriteProvider.ApplyCircleBorder(rimg, accent, 8);
+
+				Vector2[] nodePos = {
+					new Vector2(0f, 40f),
+					new Vector2(40f, 0f),
+					new Vector2(0f, -40f),
+					new Vector2(-40f, 0f)
+				};
+				for (int s = 0; s < 2; s++)
+				{
+					Vector2 a = nodePos[s];
+					Vector2 b = nodePos[s + 1];
+					Vector2 dir = b - a;
+					GameObject line = new GameObject($"Line_{s}", typeof(RectTransform), typeof(Image));
+					line.transform.SetParent(disc.transform, false);
+					RectTransform lrt = line.GetComponent<RectTransform>();
+					lrt.anchorMin = new Vector2(0.5f, 0.5f);
+					lrt.anchorMax = new Vector2(0.5f, 0.5f);
+					lrt.anchoredPosition = (a + b) * 0.5f;
+					lrt.sizeDelta = new Vector2(dir.magnitude, 7f);
+					lrt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
+					Image limg = line.GetComponent<Image>();
+					limg.color = accent;
+					limg.raycastTarget = false;
+				}
+
+				for (int i = 0; i < 4; i++)
+				{
+					GameObject dot = new GameObject($"Dot_{i}", typeof(RectTransform), typeof(Image));
+					dot.transform.SetParent(disc.transform, false);
+					RectTransform drt = dot.GetComponent<RectTransform>();
+					drt.anchorMin = new Vector2(0.5f, 0.5f);
+					drt.anchorMax = new Vector2(0.5f, 0.5f);
+					drt.anchoredPosition = nodePos[i];
+					drt.sizeDelta = new Vector2(28f, 28f);
+					Image dimg = dot.GetComponent<Image>();
+					dimg.raycastTarget = false;
+					RoundedSpriteProvider.ApplyCircle(dimg, i < 3 ? accent : theme.ButtonBg);
+				}
+
+				// Merkez karıştır ikonu
+				GameObject hub = new GameObject("ShuffleDot", typeof(RectTransform), typeof(Image));
+				hub.transform.SetParent(disc.transform, false);
+				RectTransform hrt = hub.GetComponent<RectTransform>();
+				hrt.anchorMin = new Vector2(0.5f, 0.5f);
+				hrt.anchorMax = new Vector2(0.5f, 0.5f);
+				hrt.sizeDelta = new Vector2(22f, 22f);
+				Image himg = hub.GetComponent<Image>();
+				himg.sprite = WordGameUIHelper.GetShuffleSprite();
+				himg.color = theme.ButtonText;
+				himg.raycastTarget = false;
+			}
 		}
 
 		private GameObject CreateHubButton(Transform parent, string name, string label, Vector2 anchor, Vector2 anchoredPos, Vector2 size, System.Action onClick)
@@ -1845,7 +3227,11 @@ namespace Queens.UI
 			tmp.color = new Color(0.96f, 0.97f, 0.99f, 1f);
 			tmp.raycastTarget = false;
 
-			btnObj.GetComponent<Button>().onClick.AddListener(() => onClick?.Invoke());
+			btnObj.GetComponent<Button>().onClick.AddListener(() =>
+			{
+				SoundManager.PlayTap();
+				onClick?.Invoke();
+			});
 			return btnObj;
 		}
 
@@ -2065,6 +3451,18 @@ namespace Queens.UI
 				});
 		}
 
+		private void OpenWordWheelModal()
+		{
+			bool tr = ThemeManager.IsTurkish;
+			ShowModeSelectModal(
+				tr ? "KELİME ÇARKI - Dil Seç" : "WORD WHEEL - Language",
+				new (string, System.Action)[]
+				{
+					("Türkçe (TR)", () => { _modeSelectModal.SetActive(false); OpenWordWheelMode(WordleLanguage.TR); }),
+					("English (EN)", () => { _modeSelectModal.SetActive(false); OpenWordWheelMode(WordleLanguage.EN); })
+				});
+		}
+
 		private void OpenPatchesMode(int boardSize, PatchesDifficulty difficulty = PatchesDifficulty.Medium)
 		{
 			HideAllPanels();
@@ -2090,6 +3488,13 @@ namespace Queens.UI
 		{
 			HideAllPanels();
 			_wordLadderController?.OpenWordLadder(language);
+			ThemeManager.ApplyToScene(_canvasRoot, _menuBackdrop);
+		}
+
+		private void OpenWordWheelMode(WordleLanguage language)
+		{
+			HideAllPanels();
+			_wordWheelController?.OpenWordWheel(language);
 			ThemeManager.ApplyToScene(_canvasRoot, _menuBackdrop);
 		}
 
@@ -2191,6 +3596,9 @@ namespace Queens.UI
 					int mins = totalSec / 60;
 					int rem = totalSec % 60;
 					_queensTimerText.text = $"{mins:00}:{rem:00}";
+					_lastActiveInputOrTweenTime = Time.unscaledTime;
+					if (OnDemandRendering.renderFrameInterval != 1)
+						OnDemandRendering.renderFrameInterval = 1;
 				}
 			}
 		}
@@ -2359,9 +3767,11 @@ namespace Queens.UI
 			_middleWordController?.CloseMiddleWord();
 			_wordLadderController?.CloseWordLadder();
 			_patchesController?.ClosePatches();
+			_wordWheelController?.CloseWordWheel();
 			if (_menuBackdrop != null) _menuBackdrop.SetActive(false);
 			if (_homeMenuPanel != null) _homeMenuPanel.SetActive(false);
 			if (_dailyMenuPanel != null) _dailyMenuPanel.SetActive(false);
+			if (_socialPanel != null) _socialPanel.SetActive(false);
 			if (_statsPanel != null) _statsPanel.SetActive(false);
 			if (_settingsPanel != null) _settingsPanel.SetActive(false);
 			mainMenuPanel.SetActive(false);

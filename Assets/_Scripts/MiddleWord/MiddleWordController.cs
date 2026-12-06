@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using DG.Tweening;
 using Queens.Data;
+using Queens.Managers;
 using Queens.MiddleWord.Model;
 using Queens.MiddleWord.View;
 using Queens.UI;
@@ -427,7 +428,7 @@ namespace Queens.MiddleWord.Controller
 			_keyboardView = kbObj.GetComponent<WordleKeyboardView>();
 
 			// 7. Oyun Sonu Yeni Kelime Butonu (oyun bitince klavyenin yerinde görünür)
-			_newGameButtonObj = CreateButton(transform, "NewMiddleBtn", "Yeni Kelime / New Word", new Vector2(0.5f, 0.13f), Vector2.zero, new Vector2(480f, 92f), () => StartNewGame(_currentLanguage));
+			_newGameButtonObj = CreateButton(transform, "NewMiddleBtn", "Yeni Kelime / New Word", new Vector2(0.5f, 0.13f), Vector2.zero, new Vector2(480f, 92f), () => { SoundManager.PlayNewPuzzle(); StartNewGame(_currentLanguage); });
 			_newGameButtonObj.SetActive(false);
 
 			_dailyShareButtonObj = CreateButton(transform, "DailyShareMiddleBtn", "Paylaş / Share", new Vector2(0.5f, 0.13f), Vector2.zero, new Vector2(420f, 92f), () =>
@@ -838,6 +839,7 @@ namespace Queens.MiddleWord.Controller
 				_currentInput += WordleCulture.ToUpper(c.ToString(), _currentLanguage);
 			}
 			RefreshInputDisplay();
+			Queens.Managers.SoundManager.PlayTap();
 		}
 
 		private void OnBackspacePressed()
@@ -845,6 +847,7 @@ namespace Queens.MiddleWord.Controller
 			if (_isGameOver || _currentInput.Length == 0) return;
 			_currentInput = _currentInput.Substring(0, _currentInput.Length - 1);
 			RefreshInputDisplay();
+			Queens.Managers.SoundManager.PlayErase();
 		}
 
 		private void RefreshInputDisplay()
@@ -867,6 +870,7 @@ namespace Queens.MiddleWord.Controller
 				return;
 			}
 
+			SoundManager.PlaySubmit();
 			if (guessIdx == _targetIndex)
 			{
 				_guessCount++;
@@ -940,6 +944,7 @@ namespace Queens.MiddleWord.Controller
 
 			if (won)
 			{
+				Queens.Managers.SoundManager.PlayWin();
 				StatsSaveService.RecordMiddleWordWin(_guessCount, targetWord, _currentLanguage.ToString());
 
 				if (_inputFillImage != null)

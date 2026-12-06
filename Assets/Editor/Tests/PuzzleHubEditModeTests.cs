@@ -4,6 +4,7 @@ using Queens.Generation;
 using Queens.Model;
 using Queens.Patches.Model;
 using Queens.WordLadder.Model;
+using Queens.WordWheel;
 using Queens.Wordle.Model;
 using UnityEngine;
 
@@ -157,6 +158,33 @@ namespace Queens.Tests.Editor
 			Assert.IsFalse(WordContentFilter.IsAppropriateForPuzzle("PORNO", WordleLanguage.TR));
 			Assert.IsTrue(WordContentFilter.IsAppropriateForPuzzle("KALEM", WordleLanguage.TR));
 			Assert.IsTrue(WordContentFilter.IsAppropriateForPuzzle("PLANT", WordleLanguage.EN));
+		}
+
+		[Test]
+		public void WordWheelGenerator_BuildsConnectedCleanCrosswords()
+		{
+			foreach (WordleLanguage lang in new[] { WordleLanguage.TR, WordleLanguage.EN })
+			{
+				WordWheelBank bank = WordWheelBank.GetOrCreate(lang);
+				bank.LoadSync();
+				Assert.Greater(bank.RootCount, 20, $"RootCount too small for {lang}");
+
+				WordWheelPuzzle puzzle = bank.GeneratePuzzle(deterministicSeed: 20261203);
+				Assert.IsNotNull(puzzle, $"Failed to generate WordWheel puzzle for {lang}");
+				Assert.GreaterOrEqual(puzzle.Slots.Count, 4, $"Too few crossword slots for {lang}");
+				Assert.IsTrue(WordContentFilter.IsAppropriateForPuzzle(puzzle.RootWord, lang));
+
+				foreach (WordWheelSlot slot in puzzle.Slots)
+				{
+					Assert.IsTrue(WordContentFilter.IsAppropriateForPuzzle(slot.word, lang));
+					for (int k = 0; k < slot.word.Length; k++)
+					{
+						int r = slot.horizontal ? slot.row : slot.row + k;
+						int c = slot.horizontal ? slot.col + k : slot.col;
+						Assert.AreEqual(slot.word[k], puzzle.Grid[r, c], $"Grid mismatch at ({r},{c}) for {slot.word}");
+					}
+				}
+			}
 		}
 	}
 }

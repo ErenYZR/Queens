@@ -61,6 +61,24 @@ namespace Queens.Data
 	}
 
 	[Serializable]
+	public class ActiveWordWheelSession
+	{
+		public bool hasActiveGame;
+		public string dateKey;
+		public WordleLanguage language;
+		public string rootWord;
+		public int wordListVersion;
+		public int width;
+		public int height;
+		public List<string> slotEntries = new List<string>();
+		public List<string> foundWords = new List<string>();
+		public List<string> bonusWords = new List<string>();
+		public List<string> revealedCells = new List<string>();
+		public float elapsedSeconds;
+		public bool usedHint;
+	}
+
+	[Serializable]
 	public class ActivePatchesSession
 	{
 		public bool hasActiveGame;
@@ -102,6 +120,10 @@ namespace Queens.Data
 		public ActiveWordLadderSession ladderEN = new ActiveWordLadderSession();
 		public ActiveWordLadderSession dailyLadderTR = new ActiveWordLadderSession();
 		public ActiveWordLadderSession dailyLadderEN = new ActiveWordLadderSession();
+		public ActiveWordWheelSession wheelTR = new ActiveWordWheelSession();
+		public ActiveWordWheelSession wheelEN = new ActiveWordWheelSession();
+		public ActiveWordWheelSession dailyWheelTR = new ActiveWordWheelSession();
+		public ActiveWordWheelSession dailyWheelEN = new ActiveWordWheelSession();
 		public ActivePatchesSession dailyPatches = new ActivePatchesSession();
 	}
 
@@ -241,6 +263,47 @@ namespace Queens.Data
 			s.startWord = string.Empty;
 			s.targetWord = string.Empty;
 			s.steps?.Clear();
+			s.elapsedSeconds = 0f;
+			s.usedHint = false;
+			Save();
+		}
+
+		public static ActiveWordWheelSession GetWordWheelSession(WordleLanguage language, bool isDaily = false)
+		{
+			if (isDaily)
+				return language == WordleLanguage.TR ? Data.dailyWheelTR : Data.dailyWheelEN;
+			return language == WordleLanguage.TR ? Data.wheelTR : Data.wheelEN;
+		}
+
+		public static void SaveWordWheelSession(WordleLanguage language, bool isDaily, ActiveWordWheelSession session)
+		{
+			if (session == null) return;
+			if (isDaily)
+			{
+				if (language == WordleLanguage.TR) Data.dailyWheelTR = session;
+				else Data.dailyWheelEN = session;
+			}
+			else
+			{
+				if (language == WordleLanguage.TR) Data.wheelTR = session;
+				else Data.wheelEN = session;
+			}
+			Save();
+		}
+
+		public static void ClearWordWheelSession(WordleLanguage language, bool isDaily = false)
+		{
+			var s = GetWordWheelSession(language, isDaily);
+			s.hasActiveGame = false;
+			s.dateKey = string.Empty;
+			s.rootWord = string.Empty;
+			s.wordListVersion = 0;
+			s.width = 0;
+			s.height = 0;
+			s.slotEntries?.Clear();
+			s.foundWords?.Clear();
+			s.bonusWords?.Clear();
+			s.revealedCells?.Clear();
 			s.elapsedSeconds = 0f;
 			s.usedHint = false;
 			Save();

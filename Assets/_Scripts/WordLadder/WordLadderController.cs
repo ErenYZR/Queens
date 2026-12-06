@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using DG.Tweening;
 using Queens.Data;
+using Queens.Managers;
 using Queens.UI;
 using Queens.WordLadder.Model;
 using Queens.Wordle.Model;
@@ -461,7 +462,7 @@ namespace Queens.WordLadder.Controller
 			_bestRouteButtonText = _bestRouteButtonObj.GetComponentInChildren<TextMeshProUGUI>();
 			_bestRouteButtonObj.SetActive(false);
 
-			_newGameButtonObj = CreateButton(transform, "NewLadderBtn", "Yeni Merdiven / New Ladder", new Vector2(0.5f, 0.145f), Vector2.zero, new Vector2(520f, 94f), () => StartNewGame(_currentLanguage));
+			_newGameButtonObj = CreateButton(transform, "NewLadderBtn", "Yeni Merdiven / New Ladder", new Vector2(0.5f, 0.145f), Vector2.zero, new Vector2(520f, 94f), () => { SoundManager.PlayNewPuzzle(); StartNewGame(_currentLanguage); });
 			_newGameButtonObj.SetActive(false);
 
 			_dailyShareButtonObj = CreateButton(transform, "DailyShareLadderBtn", "Paylaş / Share", new Vector2(0.5f, 0.145f), Vector2.zero, new Vector2(420f, 94f), () =>
@@ -675,6 +676,7 @@ namespace Queens.WordLadder.Controller
 			if (_isGameOver || _currentInput.Length >= WordLength) return;
 			_currentInput += WordleCulture.ToUpper(c.ToString(), _currentLanguage);
 			RefreshInputDisplay();
+			Queens.Managers.SoundManager.PlayTap();
 		}
 
 		private void OnBackspacePressed()
@@ -682,6 +684,7 @@ namespace Queens.WordLadder.Controller
 			if (_isGameOver || _currentInput.Length == 0) return;
 			_currentInput = _currentInput.Substring(0, _currentInput.Length - 1);
 			RefreshInputDisplay();
+			Queens.Managers.SoundManager.PlayErase();
 		}
 
 		private void RefreshInputDisplay()
@@ -842,6 +845,7 @@ namespace Queens.WordLadder.Controller
 				return;
 			}
 
+			SoundManager.PlaySubmit();
 			_steps.Add(guess);
 			CreateStepCard(prev, guess, _steps.Count - 1);
 			_currentInput = string.Empty;
@@ -890,7 +894,10 @@ namespace Queens.WordLadder.Controller
 
 			int stepCount = Mathf.Max(1, _steps.Count - 1);
 			if (won)
+			{
+				Queens.Managers.SoundManager.PlayWin();
 				StatsSaveService.RecordWordLadderWin(stepCount, _currentPuzzle.TargetWord, _currentLanguage.ToString());
+			}
 			else
 				StatsSaveService.RecordWordLadderLoss();
 

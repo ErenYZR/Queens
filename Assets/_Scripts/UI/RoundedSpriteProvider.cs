@@ -115,5 +115,79 @@ namespace Queens.UI
 			img.type = Image.Type.Sliced;
 			img.color = color;
 		}
+
+		private static Sprite _circleSprite;
+		private static readonly Dictionary<int, Sprite> CircleBorderCache = new Dictionary<int, Sprite>();
+
+		public static void ApplyCircle(Image img, Color color)
+		{
+			if (img == null) return;
+			if (_circleSprite == null)
+			{
+				const int size = 256;
+				Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+				{
+					wrapMode = TextureWrapMode.Clamp,
+					filterMode = FilterMode.Bilinear
+				};
+				Color[] pixels = new Color[size * size];
+				float center = (size - 1) * 0.5f;
+				float radius = size * 0.5f - 1.5f;
+				for (int y = 0; y < size; y++)
+				{
+					for (int x = 0; x < size; x++)
+					{
+						float dist = Mathf.Sqrt((x - center) * (x - center) + (y - center) * (y - center));
+						float alpha = Mathf.Clamp01(radius - dist + 0.8f);
+						pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+					}
+				}
+				tex.SetPixels(pixels);
+				tex.Apply();
+				_circleSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+			}
+			img.sprite = _circleSprite;
+			img.type = Image.Type.Simple;
+			img.preserveAspect = true;
+			img.color = color;
+		}
+
+		public static void ApplyCircleBorder(Image img, Color color, int thickness = 6)
+		{
+			if (img == null) return;
+			thickness = Mathf.Clamp(thickness, 2, 16);
+			if (!CircleBorderCache.TryGetValue(thickness, out Sprite sprite) || sprite == null)
+			{
+				const int size = 256;
+				Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+				{
+					wrapMode = TextureWrapMode.Clamp,
+					filterMode = FilterMode.Bilinear
+				};
+				Color[] pixels = new Color[size * size];
+				float center = (size - 1) * 0.5f;
+				float outerR = size * 0.5f - 1.5f;
+				float innerR = outerR - thickness;
+				for (int y = 0; y < size; y++)
+				{
+					for (int x = 0; x < size; x++)
+					{
+						float dist = Mathf.Sqrt((x - center) * (x - center) + (y - center) * (y - center));
+						float outerAlpha = Mathf.Clamp01(outerR - dist + 0.8f);
+						float innerAlpha = Mathf.Clamp01(innerR - dist + 0.8f);
+						float alpha = Mathf.Clamp01(outerAlpha - innerAlpha);
+						pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+					}
+				}
+				tex.SetPixels(pixels);
+				tex.Apply();
+				sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+				CircleBorderCache[thickness] = sprite;
+			}
+			img.sprite = sprite;
+			img.type = Image.Type.Simple;
+			img.preserveAspect = true;
+			img.color = color;
+		}
 	}
 }

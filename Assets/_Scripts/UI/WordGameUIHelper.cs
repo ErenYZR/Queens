@@ -14,7 +14,8 @@ namespace Queens.UI
 		Patches,
 		Wordle,
 		MiddleWord,
-		WordLadder
+		WordLadder,
+		WordWheel
 	}
 
 	public sealed class DictionaryModalView
@@ -87,6 +88,104 @@ namespace Queens.UI
 
 			Image img = iconObj.GetComponent<Image>();
 			img.sprite = GetGearSprite();
+			img.color = ThemeManager.CurrentTheme.ButtonText;
+			img.raycastTarget = false;
+		}
+
+		private static Sprite _shuffleSprite;
+
+		public static Sprite GetShuffleSprite()
+		{
+			if (_shuffleSprite != null) return _shuffleSprite;
+
+			const int size = 64;
+			Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+			{
+				filterMode = FilterMode.Bilinear,
+				wrapMode = TextureWrapMode.Clamp
+			};
+
+			Color32 clear = new Color32(0, 0, 0, 0);
+			Color32[] pixels = new Color32[size * size];
+			for (int i = 0; i < pixels.Length; i++) pixels[i] = clear;
+
+			void DrawDisk(float cx, float cy, float r)
+			{
+				int minX = Mathf.Max(0, Mathf.FloorToInt(cx - r - 1));
+				int maxX = Mathf.Min(size - 1, Mathf.CeilToInt(cx + r + 1));
+				int minY = Mathf.Max(0, Mathf.FloorToInt(cy - r - 1));
+				int maxY = Mathf.Min(size - 1, Mathf.CeilToInt(cy + r + 1));
+				for (int py = minY; py <= maxY; py++)
+				{
+					for (int px = minX; px <= maxX; px++)
+					{
+						float dist = Mathf.Sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+						float alpha = Mathf.Clamp01(r + 0.7f - dist);
+						if (alpha > 0f)
+						{
+							byte a = (byte)Mathf.RoundToInt(alpha * 255f);
+							int idx = py * size + px;
+							if (a > pixels[idx].a)
+								pixels[idx] = new Color32(255, 255, 255, a);
+						}
+					}
+				}
+			}
+
+			void DrawSegment(Vector2 a, Vector2 b, float thickness)
+			{
+				float dist = Vector2.Distance(a, b);
+				int steps = Mathf.Max(2, Mathf.CeilToInt(dist * 2f));
+				for (int s = 0; s <= steps; s++)
+				{
+					Vector2 p = Vector2.Lerp(a, b, s / (float)steps);
+					DrawDisk(p.x, p.y, thickness);
+				}
+			}
+
+			// Üstten alta & alttan üste iki çapraz ok
+			float t = 3.2f;
+			// Yol 1: sol-alt (12, 20) -> (26, 20) -> (38, 44) -> sağ-üst (52, 44)
+			DrawSegment(new Vector2(12f, 20f), new Vector2(24f, 20f), t);
+			DrawSegment(new Vector2(24f, 20f), new Vector2(40f, 44f), t);
+			DrawSegment(new Vector2(40f, 44f), new Vector2(51f, 44f), t);
+			// Sağ-üst ok ucu
+			DrawSegment(new Vector2(52f, 44f), new Vector2(44f, 51f), t);
+			DrawSegment(new Vector2(52f, 44f), new Vector2(44f, 37f), t);
+
+			// Yol 2: sol-üst (12, 44) -> (24, 44) -> (40, 20) -> sağ-alt (52, 20)
+			DrawSegment(new Vector2(12f, 44f), new Vector2(24f, 44f), t);
+			DrawSegment(new Vector2(24f, 44f), new Vector2(40f, 20f), t);
+			DrawSegment(new Vector2(40f, 20f), new Vector2(51f, 20f), t);
+			// Sağ-alt ok ucu
+			DrawSegment(new Vector2(52f, 20f), new Vector2(44f, 27f), t);
+			DrawSegment(new Vector2(52f, 20f), new Vector2(44f, 13f), t);
+
+			tex.SetPixels32(pixels);
+			tex.Apply();
+			_shuffleSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+			return _shuffleSprite;
+		}
+
+		public static void ApplyShuffleIcon(GameObject btnObj, float iconSize = 44f)
+		{
+			if (btnObj == null) return;
+			TextMeshProUGUI tmp = btnObj.GetComponentInChildren<TextMeshProUGUI>(true);
+			if (tmp != null) tmp.text = string.Empty;
+
+			Transform existing = btnObj.transform.Find("ShuffleIcon");
+			GameObject iconObj = existing != null ? existing.gameObject : new GameObject("ShuffleIcon", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+			if (existing == null) iconObj.transform.SetParent(btnObj.transform, false);
+
+			RectTransform rt = iconObj.GetComponent<RectTransform>();
+			rt.anchorMin = new Vector2(0.5f, 0.5f);
+			rt.anchorMax = new Vector2(0.5f, 0.5f);
+			rt.pivot = new Vector2(0.5f, 0.5f);
+			rt.anchoredPosition = Vector2.zero;
+			rt.sizeDelta = new Vector2(iconSize, iconSize);
+
+			Image img = iconObj.GetComponent<Image>();
+			img.sprite = GetShuffleSprite();
 			img.color = ThemeManager.CurrentTheme.ButtonText;
 			img.raycastTarget = false;
 		}
@@ -522,6 +621,19 @@ namespace Queens.UI
 				Transform mwExTr = card.Find("MiddleWordExample");
 				Transform qExTr = card.Find("QueensExampleBoard");
 				Transform wlExTr = card.Find("WordLadderExample");
+				Transform wwExTr = card.Find("WordWheelExample");
+				if (wwExTr == null)
+				{
+					GameObject wwEx = new GameObject("WordWheelExample", typeof(RectTransform));
+					wwEx.transform.SetParent(card, false);
+					RectTransform wwRect = wwEx.GetComponent<RectTransform>();
+					wwRect.anchorMin = new Vector2(0.5f, 1f);
+					wwRect.anchorMax = new Vector2(0.5f, 1f);
+					wwRect.pivot = new Vector2(0.5f, 1f);
+					wwRect.anchoredPosition = new Vector2(0f, -122f);
+					wwRect.sizeDelta = new Vector2(460f, 320f);
+					wwExTr = wwEx.transform;
+				}
 				TextMeshProUGUI titleTmp = card.Find("HowToTitle")?.GetComponent<TextMeshProUGUI>();
 				TextMeshProUGUI bodyTmp = card.Find("HowToBody")?.GetComponent<TextMeshProUGUI>();
 				TextMeshProUGUI closeTmp = card.Find("CloseHowToBtn")?.GetComponentInChildren<TextMeshProUGUI>(true);
@@ -531,6 +643,7 @@ namespace Queens.UI
 				bool isQueens = gameType == GameHowToType.Queens;
 				bool isPatches = gameType == GameHowToType.Patches;
 				bool isLadder = gameType == GameHowToType.WordLadder;
+				bool isWheel = gameType == GameHowToType.WordWheel;
 
 				if (exTr != null)
 				{
@@ -817,6 +930,146 @@ namespace Queens.UI
 						}
 					}
 				}
+				if (wwExTr != null)
+				{
+					wwExTr.gameObject.SetActive(isWheel);
+					if (isWheel)
+					{
+						for (int i = wwExTr.childCount - 1; i >= 0; i--)
+							UnityEngine.Object.Destroy(wwExTr.GetChild(i).gameObject);
+
+						Color greenCol = new Color(0.24f, 0.62f, 0.40f, 1f);
+						Color emptyCol = theme.ButtonBg;
+						// Üstte mini kesişen bulmaca: UZAK (yatay) ve AKIL (dikey, A üzerinden)
+						string hWord = tr ? "UZAK" : "STAR";
+						string vWord = tr ? "AKIL" : "ARTS";
+						float ts = 48f;
+						float gap = 5f;
+						float gridLeftX = -225f;
+						void MakeCell(string ch, float x, float y, Color bg, bool revealed)
+						{
+							GameObject cObj = new GameObject("WCell", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline));
+							cObj.transform.SetParent(wwExTr, false);
+							RectTransform crt = cObj.GetComponent<RectTransform>();
+							crt.anchorMin = new Vector2(0.5f, 1f);
+							crt.anchorMax = new Vector2(0.5f, 1f);
+							crt.pivot = new Vector2(0.5f, 0.5f);
+							crt.anchoredPosition = new Vector2(x, y);
+							crt.sizeDelta = new Vector2(ts, ts);
+							RoundedSpriteProvider.Apply(cObj.GetComponent<Image>(), bg, 10);
+							Outline col = cObj.GetComponent<Outline>();
+							col.effectColor = theme.ButtonBorder;
+							col.effectDistance = new Vector2(2f, 2f);
+							if (revealed)
+							{
+								GameObject lObj = new GameObject("L", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+								lObj.transform.SetParent(cObj.transform, false);
+								RectTransform lrt = lObj.GetComponent<RectTransform>();
+								lrt.anchorMin = Vector2.zero;
+								lrt.anchorMax = Vector2.one;
+								lrt.offsetMin = Vector2.zero;
+								lrt.offsetMax = Vector2.zero;
+								TextMeshProUGUI ltmp = lObj.GetComponent<TextMeshProUGUI>();
+								if (font != null) ltmp.font = font;
+								ltmp.text = ch;
+								ltmp.fontSize = 26f;
+								ltmp.fontStyle = FontStyles.Bold;
+								ltmp.alignment = TextAlignmentOptions.Center;
+								ltmp.color = Color.white;
+							}
+						}
+
+						// Sol tarafta mini kesişen bulmaca
+						for (int c = 0; c < 4; c++)
+							MakeCell(hWord[c].ToString(), gridLeftX + c * (ts + gap), -42f, greenCol, true);
+						float vx = gridLeftX + 2 * (ts + gap);
+						for (int r = 1; r < 4; r++)
+							MakeCell(vWord[r].ToString(), vx, -42f - r * (ts + gap), r == 1 ? greenCol : emptyCol, r == 1);
+
+						// Sağ tarafta aktif kelime hapı + büyük mini çark
+						GameObject pill = new GameObject("MiniPill", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline));
+						pill.transform.SetParent(wwExTr, false);
+						RectTransform prt = pill.GetComponent<RectTransform>();
+						prt.anchorMin = new Vector2(0.5f, 1f);
+						prt.anchorMax = new Vector2(0.5f, 1f);
+						prt.pivot = new Vector2(0.5f, 0.5f);
+						prt.anchoredPosition = new Vector2(145f, -20f);
+						prt.sizeDelta = new Vector2(160f, 38f);
+						RoundedSpriteProvider.Apply(pill.GetComponent<Image>(), theme.ButtonBg, 14);
+						Outline pol = pill.GetComponent<Outline>();
+						pol.effectColor = theme.AccentText;
+						pol.effectDistance = new Vector2(2f, 2f);
+						GameObject plObj = new GameObject("L", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+						plObj.transform.SetParent(pill.transform, false);
+						RectTransform plrt = plObj.GetComponent<RectTransform>();
+						plrt.anchorMin = Vector2.zero;
+						plrt.anchorMax = Vector2.one;
+						plrt.offsetMin = Vector2.zero;
+						plrt.offsetMax = Vector2.zero;
+						TextMeshProUGUI pltmp = plObj.GetComponent<TextMeshProUGUI>();
+						if (font != null) pltmp.font = font;
+						pltmp.text = hWord;
+						pltmp.fontSize = 22f;
+						pltmp.fontStyle = FontStyles.Bold;
+						pltmp.alignment = TextAlignmentOptions.Center;
+						pltmp.color = theme.AccentText;
+
+						GameObject wheelDisc = new GameObject("MiniWheel", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+						wheelDisc.transform.SetParent(wwExTr, false);
+						RectTransform wdr = wheelDisc.GetComponent<RectTransform>();
+						wdr.anchorMin = new Vector2(0.5f, 1f);
+						wdr.anchorMax = new Vector2(0.5f, 1f);
+						wdr.pivot = new Vector2(0.5f, 0.5f);
+						wdr.anchoredPosition = new Vector2(145f, -138f);
+						wdr.sizeDelta = new Vector2(180f, 180f);
+						RoundedSpriteProvider.ApplyCircle(wheelDisc.GetComponent<Image>(), theme.BarBg);
+
+						Vector2[] nodePos = { new Vector2(0f, 58f), new Vector2(58f, 0f), new Vector2(0f, -58f), new Vector2(-58f, 0f) };
+						for (int s = 0; s < 3; s++)
+						{
+							Vector2 a = nodePos[s];
+							Vector2 b = nodePos[s + 1];
+							Vector2 dir = b - a;
+							GameObject seg = new GameObject($"Line_{s}", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+							seg.transform.SetParent(wheelDisc.transform, false);
+							RectTransform srt = seg.GetComponent<RectTransform>();
+							srt.anchorMin = new Vector2(0.5f, 0.5f);
+							srt.anchorMax = new Vector2(0.5f, 0.5f);
+							srt.anchoredPosition = (a + b) * 0.5f;
+							srt.sizeDelta = new Vector2(dir.magnitude, 9f);
+							srt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
+							Image simg = seg.GetComponent<Image>();
+							simg.color = theme.AccentText;
+							simg.raycastTarget = false;
+						}
+
+						for (int i = 0; i < 4; i++)
+						{
+							GameObject nd = new GameObject($"N_{i}", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+							nd.transform.SetParent(wheelDisc.transform, false);
+							RectTransform nrt = nd.GetComponent<RectTransform>();
+							nrt.anchorMin = new Vector2(0.5f, 0.5f);
+							nrt.anchorMax = new Vector2(0.5f, 0.5f);
+							nrt.sizeDelta = new Vector2(48f, 48f);
+							nrt.anchoredPosition = nodePos[i];
+							RoundedSpriteProvider.ApplyCircle(nd.GetComponent<Image>(), theme.AccentText);
+							GameObject lt = new GameObject("L", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+							lt.transform.SetParent(nd.transform, false);
+							RectTransform lrt = lt.GetComponent<RectTransform>();
+							lrt.anchorMin = Vector2.zero;
+							lrt.anchorMax = Vector2.one;
+							lrt.offsetMin = Vector2.zero;
+							lrt.offsetMax = Vector2.zero;
+							TextMeshProUGUI ltmp = lt.GetComponent<TextMeshProUGUI>();
+							if (font != null) ltmp.font = font;
+							ltmp.text = hWord[i].ToString();
+							ltmp.fontSize = 24f;
+							ltmp.fontStyle = FontStyles.Bold;
+							ltmp.alignment = TextAlignmentOptions.Center;
+							ltmp.color = theme.BarBg;
+						}
+					}
+				}
 				if (bodyTmp != null)
 				{
 					RectTransform cardRt = card.GetComponent<RectTransform>();
@@ -824,7 +1077,7 @@ namespace Queens.UI
 						cardRt.sizeDelta = new Vector2(920f, isPatches ? 1180f : 1040f);
 
 					RectTransform bRect = bodyTmp.GetComponent<RectTransform>();
-					float topOffset = isWordle ? -256f : (isMiddle ? -358f : (isPatches ? -512f : (isQueens ? -432f : (isLadder ? -440f : -120f))));
+					float topOffset = isWordle ? -256f : (isMiddle ? -358f : (isPatches ? -512f : (isQueens ? -432f : (isLadder ? -440f : (isWheel ? -390f : -120f)))));
 					bRect.offsetMin = new Vector2(48f, 136f);
 					bRect.offsetMax = new Vector2(-48f, topOffset);
 					bodyTmp.enableAutoSizing = true;
@@ -859,6 +1112,7 @@ namespace Queens.UI
 				case GameHowToType.Wordle: return tr ? "WORDLE — NASIL OYNANIR?" : "WORDLE — HOW TO PLAY";
 				case GameHowToType.MiddleWord: return tr ? "MIDDLE WORD — NASIL OYNANIR?" : "MIDDLE WORD — HOW TO PLAY";
 				case GameHowToType.WordLadder: return tr ? "KELİME MERDİVENİ — NASIL OYNANIR?" : "WORD LADDER — HOW TO PLAY";
+				case GameHowToType.WordWheel: return tr ? "KELİME ÇARKI — NASIL OYNANIR?" : "WORD WHEEL — HOW TO PLAY";
 				default: return tr ? "NASIL OYNANIR?" : "HOW TO PLAY";
 			}
 		}
@@ -887,6 +1141,10 @@ namespace Queens.UI
 					return tr
 						? "• Üstteki başlangıç kelimesinden alttaki hedef kelimeye ulaş.\n\n• Her adımda yalnızca 1 harf değiştirebilirsin ve her ara kelime sözlükte bulunmalıdır.\n\n• Tüm bulmacalar en fazla 7 adımda çözülebilir.\n\n• İhtiyaç duyduğunda İpucu, Geri Al veya Sıfırla butonlarını kullanabilirsin."
 						: "• Transform the top start word into the bottom target word.\n\n• Change only 1 letter per step; each step must be a valid word.\n\n• Every puzzle is solvable in at most 7 steps.\n\n• Use Hint, Undo, or Reset anytime.";
+				case GameHowToType.WordWheel:
+					return tr
+						? "• Alttaki çarkta bulunan harfleri parmağınla birleştirerek yukarıdaki bulmacayı doldur.\n\n• Bulmacada olmayan ama geçerli olan kelimeler Bonus olarak sayılır.\n\n• Ortadaki Karıştır butonuyla harflerin yerini değiştirebilirsin.\n\n• Takıldığında İpucu butonuyla rastgele bir harf açabilirsin."
+						: "• Swipe across the letters in the wheel to form words and fill the crossword above.\n\n• Valid words not in the grid count as Bonus words.\n\n• Tap the center Shuffle button to rearrange the letters.\n\n• Use the Hint button anytime to reveal a random letter.";
 				default:
 					return string.Empty;
 			}

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using DG.Tweening;
 using Queens.Data;
+using Queens.Managers;
 using Queens.UI;
 using Queens.Wordle.Model;
 using Queens.Wordle.View;
@@ -467,7 +468,7 @@ namespace Queens.Wordle.Controller
 			_submitInnerImage = _submitButtonObj.transform.Find("Inner")?.GetComponent<Image>();
 			_submitButtonText = _submitButtonObj.GetComponentInChildren<TextMeshProUGUI>();
 
-			_newGameButtonObj = CreateHeaderButton(transform, "NewWordButton", "Yeni Kelime / New Word", new Vector2(0.5f, 0f), new Vector2(0f, 585f), new Vector2(480f, 92f), () => StartNewGame(_currentLanguage, _wordLength));
+			_newGameButtonObj = CreateHeaderButton(transform, "NewWordButton", "Yeni Kelime / New Word", new Vector2(0.5f, 0f), new Vector2(0f, 585f), new Vector2(480f, 92f), () => { SoundManager.PlayNewPuzzle(); StartNewGame(_currentLanguage, _wordLength); });
 			_newGameButtonObj.SetActive(false);
 
 			_dailyShareButtonObj = CreateHeaderButton(transform, "DailyShareWordleBtn", "Paylaş / Share", new Vector2(0.5f, 0f), new Vector2(0f, 585f), new Vector2(440f, 92f), () =>
@@ -830,6 +831,7 @@ namespace Queens.Wordle.Controller
 			_tiles[_currentRow, _currentCol].SetLetter(letter);
 			_currentCol++;
 			RefreshSubmitButtonState();
+			Queens.Managers.SoundManager.PlayTap();
 		}
 
 		private void OnBackspacePressed()
@@ -840,6 +842,7 @@ namespace Queens.Wordle.Controller
 			_currentGuess[_currentCol] = '\0';
 			_tiles[_currentRow, _currentCol].ClearLetter();
 			RefreshSubmitButtonState();
+			Queens.Managers.SoundManager.PlayErase();
 		}
 
 		private void OnSubmitPressed()
@@ -862,6 +865,7 @@ namespace Queens.Wordle.Controller
 			}
 
 			LetterStatus[] results = WordleEvaluator.EvaluateGuess(guessStr, _targetWord, _currentLanguage);
+			SoundManager.PlaySubmit();
 			_submittedGuesses.Add(WordleCulture.ToUpper(guessStr, _currentLanguage));
 			bool allCorrect = true;
 
@@ -888,6 +892,7 @@ namespace Queens.Wordle.Controller
 					SessionSaveService.ClearWordleSession(_currentLanguage);
 				}
 				_gameStartTime = 0f;
+				Queens.Managers.SoundManager.PlayWin();
 				ShowPersistentResult(_targetWord, won: true);
 				RefreshSubmitButtonState();
 				if (_newGameButtonObj != null) _newGameButtonObj.SetActive(!_isDailyMode);

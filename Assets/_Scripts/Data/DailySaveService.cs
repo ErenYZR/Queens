@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Queens.Online;
 using UnityEngine;
 
 namespace Queens.Data
@@ -143,6 +144,36 @@ namespace Queens.Data
 			existing.boardRegions = boardRegions != null ? (int[])boardRegions.Clone() : null;
 			existing.boardStates = boardStates != null ? (int[])boardStates.Clone() : null;
 			Save();
+
+			if (OnlineConfig.IsConfigured && Application.isPlaying)
+			{
+				int scoreVal = ComputeLeaderboardScore(modeKey, won, existing.scoreSummary, existing.detailLines);
+				_ = SupabaseOnlineService.SubmitDailyScoreAsync(dateKey, modeKey, won, scoreVal, existing.scoreSummary, usedHint);
+			}
+		}
+
+		private static int ComputeLeaderboardScore(string modeKey, bool won, string scoreSummary, List<string> details)
+		{
+			if (!won) return 999999;
+
+			// Süre bazlı modlar (MM:SS formatı aranır -> saniyeye çevrilir)
+			if (!string.IsNullOrEmpty(scoreSummary))
+			{
+				int colonIdx = scoreSummary.IndexOf(':');
+				if (colonIdx >= 2 && colonIdx + 2 < scoreSummary.Length)
+				{
+					string mmStr = scoreSummary.Substring(colonIdx - 2, 2);
+					string ssStr = scoreSummary.Substring(colonIdx + 1, 2);
+					if (int.TryParse(mmStr, out int mm) && int.TryParse(ssStr, out int ss))
+						return mm * 60 + ss;
+				}
+			}
+
+			// Tahmin/adım bazlı modlar (Wordle, MiddleWord, WordLadder)
+			if (details != null && details.Count > 0)
+				return details.Count;
+
+			return 1;
 		}
 
 		public static string BuildShareText(string dateKey, string modeTitle, bool won, string scoreSummary, bool usedHint, bool isTurkish, bool usedCheck = false)

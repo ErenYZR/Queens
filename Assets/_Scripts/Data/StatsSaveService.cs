@@ -71,9 +71,22 @@ namespace Queens.Data
 		public int ladderBestStreak = 0;
 		public int ladderTotalSteps = 0;
 
+		// Kelime Çarkı (Word of Wonders) İstatistikleri
+		public int wheelPlayed = 0;
+		public int wheelWon = 0;
+		public int wheelCurrentStreak = 0;
+		public int wheelBestStreak = 0;
+		public int wheelWordsFound = 0;
+		public int wheelBonusWords = 0;
+		public int wheelBestBonus = 0;
+		public List<string> recentBonusWords = new List<string>();
+		public List<string> recentWheelRoots = new List<string>();
+
 		// Ayarlar
 		public bool autoCrossEnabled = false;
 		public bool vibrationEnabled = true;
+		public bool soundEnabled = true;
+		public float soundVolume = 0.75f;
 		public string selectedThemeId = "espresso";
 		public string selectedBackgroundId = "bg_meadow";
 		public string selectedQueensPaletteId = "classic";
@@ -309,6 +322,68 @@ namespace Queens.Data
 			mode.played++;
 			mode.currentStreak = 0;
 
+			Save();
+		}
+
+		public static void RecordWordWheelWordFound()
+		{
+			Data.wheelWordsFound++;
+			Save();
+		}
+
+		public static void RecordWordWheelBonusWord(string word, string langTag)
+		{
+			Data.wheelBonusWords++;
+			if (!string.IsNullOrEmpty(word))
+			{
+				if (Data.recentBonusWords == null)
+					Data.recentBonusWords = new List<string>();
+				string entry = $"{word} ({langTag})";
+				Data.recentBonusWords.Remove(entry);
+				Data.recentBonusWords.Insert(0, entry);
+				if (Data.recentBonusWords.Count > 24)
+					Data.recentBonusWords.RemoveAt(Data.recentBonusWords.Count - 1);
+			}
+			Save();
+		}
+
+		public static void RecordWordWheelWin(string rootWord, string langTag, int bonusCount)
+		{
+			Data.wheelPlayed++;
+			Data.wheelWon++;
+			Data.wheelCurrentStreak++;
+			if (Data.wheelCurrentStreak > Data.wheelBestStreak)
+				Data.wheelBestStreak = Data.wheelCurrentStreak;
+			if (bonusCount > Data.wheelBestBonus)
+				Data.wheelBestBonus = bonusCount;
+
+			if (!string.IsNullOrEmpty(rootWord))
+			{
+				string entry = $"{rootWord} (Çark {langTag})";
+				Data.solvedWords.Insert(0, entry);
+				if (Data.solvedWords.Count > 30)
+					Data.solvedWords.RemoveAt(Data.solvedWords.Count - 1);
+			}
+
+			Save();
+		}
+
+		public static void RecordWheelRootUsed(string rootWord)
+		{
+			if (string.IsNullOrEmpty(rootWord)) return;
+			if (Data.recentWheelRoots == null)
+				Data.recentWheelRoots = new List<string>();
+			Data.recentWheelRoots.Remove(rootWord);
+			Data.recentWheelRoots.Insert(0, rootWord);
+			if (Data.recentWheelRoots.Count > 50)
+				Data.recentWheelRoots.RemoveAt(Data.recentWheelRoots.Count - 1);
+			Save();
+		}
+
+		public static void RecordWordWheelLoss()
+		{
+			Data.wheelPlayed++;
+			Data.wheelCurrentStreak = 0;
 			Save();
 		}
 

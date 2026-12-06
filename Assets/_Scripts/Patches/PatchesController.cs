@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using DG.Tweening;
 using Queens.Data;
+using Queens.Managers;
 using Queens.Patches.Model;
 using Queens.UI;
 using TMPro;
@@ -543,7 +544,7 @@ namespace Queens.Patches.Controller
 			_victoryBannerText.raycastTarget = false;
 			_victoryBannerObj.SetActive(false);
 
-			_newGameBtnObj = WordGameUIHelper.CreateStyledButton(transform, "NewPatchesBtn", "Sonraki Bölüm", _sharedFont, new Vector2(0.5f, 0.145f), Vector2.zero, new Vector2(440f, 92f), () => StartNewGame(_boardSize), 30f);
+			_newGameBtnObj = WordGameUIHelper.CreateStyledButton(transform, "NewPatchesBtn", "Sonraki Bölüm", _sharedFont, new Vector2(0.5f, 0.145f), Vector2.zero, new Vector2(440f, 92f), () => { SoundManager.PlayNewPuzzle(); StartNewGame(_boardSize); }, 30f);
 			_newGameBtnObj.SetActive(false);
 
 			_dailyShareBtnObj = WordGameUIHelper.CreateStyledButton(transform, "DailySharePatchesBtn", "Paylaş", _sharedFont, new Vector2(0.5f, 0.145f), Vector2.zero, new Vector2(400f, 92f), () =>
@@ -934,6 +935,7 @@ namespace Queens.Patches.Controller
 					_placedPatches.RemoveAt(_resizingPatchIndex);
 					_resizingPatchIndex = -1;
 					RedrawPlacedPatches();
+					Queens.Managers.SoundManager.PlayErase();
 				}
 				return;
 			}
@@ -971,10 +973,15 @@ namespace Queens.Patches.Controller
 			RedrawPlacedPatches();
 			if (newRect.Area > foundClueArea)
 			{
+				Queens.Managers.SoundManager.PlayError();
 				ShowHintBox(
 					$"Alan sayı değerini aştı! ({newRect.Area} > {foundClueArea})",
 					$"Area exceeded clue value! ({newRect.Area} > {foundClueArea})",
 					false);
+			}
+			else
+			{
+				Queens.Managers.SoundManager.PlayPlace();
 			}
 			CheckWinCondition();
 			if (!_isGameWon) SaveActiveDailyPatchesSession();
@@ -1350,6 +1357,7 @@ namespace Queens.Patches.Controller
 			if (_newGameBtnObj != null) _newGameBtnObj.SetActive(!_isDailyMode);
 
 			HideHintBox();
+			Queens.Managers.SoundManager.PlayWin();
 			SpawnConfettiBurst();
 			for (int i = 0; i < _patchesOverlayRect.childCount; i++)
 			{

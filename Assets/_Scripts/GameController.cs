@@ -1,6 +1,7 @@
 using Queens.Commands;
 using Queens.Data;
 using Queens.Generation;
+using Queens.Managers;
 using Queens.Model;
 using Queens.View;
 using System;
@@ -306,6 +307,7 @@ namespace Queens.Controller
 
 		public void LoadNextLevel()
 		{
+			SoundManager.PlayNewPuzzle();
 			if (_currentDifficulty != QueensDifficulty.Medium && _currentModeConfig != null)
 			{
 				_isGameWon = false;
@@ -483,10 +485,13 @@ namespace Queens.Controller
 			{
 				_activeDragCommand = new CompositeCommand();
 				_activeDragCommand.AddAndExecute(new ChangeCellStateCommand(_board, x, y, CellState.Empty, CellState.Cross));
+				Queens.Managers.SoundManager.PlayTap();
 			}
 			else
 			{
 				CellState nextState = GameBoard.GetNextToggleState(currentState);
+				if (nextState == CellState.Queen) Queens.Managers.SoundManager.PlayPlace();
+				else Queens.Managers.SoundManager.PlayErase();
 				if (nextState == CellState.Queen && StatsSaveService.Data.autoCrossEnabled)
 				{
 					ExecuteQueenWithAutoCross(x, y, currentState);
@@ -630,6 +635,7 @@ namespace Queens.Controller
 						if (_board.GetCell(x, y).State == CellState.Queen)
 							wonQueens.Add(new Vector2Int(x, y));
 				_boardView.PlayVictoryAnimation(wonQueens);
+				Queens.Managers.SoundManager.PlayWin();
 				StartCoroutine(InvokeVictoryAfterDelay(0.75f));
 			}
 		}
@@ -676,6 +682,7 @@ namespace Queens.Controller
 
 		private void ReturnToMainMenu()
 		{
+			SoundManager.PlayTap();
 			SaveActiveQueensSession();
 			_isTimerPaused = true;
 			_levelStartTime = 0f;
@@ -775,6 +782,7 @@ namespace Queens.Controller
 
 			if (hasError)
 			{
+				Queens.Managers.SoundManager.PlayError();
 				_usedHintInCurrentLevel = true;
 				OnHintExplained?.Invoke(
 					"Önce tahtadaki hatalı vezir veya çarpıları düzeltmelisin (kırmızıyla işaretlendi).",
@@ -783,6 +791,7 @@ namespace Queens.Controller
 			}
 
 			_usedHintInCurrentLevel = true;
+			Queens.Managers.SoundManager.PlayHint();
 			LogicalHint nextMove = HumanLogicSolver.GetNextLogicalHint(_board);
 
 			if (nextMove.Found && !(nextMove.SuggestedState == CellState.Queen && !_currentLevelData.solutionQueens.Contains(nextMove.Position)))
