@@ -15,6 +15,7 @@ namespace Queens.Data
 		public bool won;
 		public bool usedHint;
 		public bool usedCheck;
+		public bool synced;
 		public string targetWord;
 		public string scoreSummary;
 		public List<string> detailLines = new List<string>();
@@ -137,6 +138,7 @@ namespace Queens.Data
 			existing.won = won;
 			existing.usedHint = usedHint;
 			existing.usedCheck = usedCheck;
+			existing.synced = false;
 			existing.targetWord = targetWord ?? string.Empty;
 			existing.scoreSummary = scoreSummary ?? string.Empty;
 			existing.detailLines = details != null ? new List<string>(details) : new List<string>();
@@ -148,17 +150,79 @@ namespace Queens.Data
 			if (OnlineConfig.IsConfigured && Application.isPlaying)
 			{
 				int scoreVal = ComputeLeaderboardScore(modeKey, won, existing.scoreSummary, existing.detailLines);
-				_ = SupabaseOnlineService.SubmitDailyScoreAsync(dateKey, modeKey, won, scoreVal, existing.scoreSummary, usedHint);
+				UploadResultAsync(existing, dateKey, modeKey, won, scoreVal, existing.scoreSummary, usedHint);
 			}
 		}
 
-		private static int ComputeLeaderboardScore(string modeKey, bool won, string scoreSummary, List<string> details)
+		private static async void UploadResultAsync(DailyPuzzleResult res, string dateKey, string modeKey, bool won, int scoreVal, string scoreSummary, bool usedHint)
 		{
-			if (!won) return 999999;
+			bool ok = await SupabaseOnlineService.SubmitDailyScoreAsync(dateKey, modeKey, won, scoreVal, scoreSummary, usedHint);
+			if (ok && res != null)
+			{
+				res.synced = true;
+				Save();
+			}
+		}
 
-			// Süre bazlı modlar (MM:SS formatı aranır -> saniyeye çevrilir)
+		public static void MarkCompletedFromCloud(string dateKey, string modeKey, bool won, string scoreSummary, bool usedHint)
+		{
+			DailyPuzzleResult existing = GetResult(dateKey, modeKey);
+			if (existing == null)
+			{
+				existing = new DailyPuzzleResult { dateKey = dateKey, modeKey = modeKey };
+				Data.results.Add(existing);
+			}
+			existing.completed = true;
+			existing.won = won;
+			existing.usedHint = usedHint;
+			existing.synced = true;
+			if (!string.IsNullOrEmpty(scoreSummary))
+				existing.scoreSummary = scoreSummary;
+			Save();
+		}
+
+		public static int ComputeLeaderboardScore(string modeKey, bool won, string scoreSummary, List<string> details)
+		{
+			string mk = modeKey ?? string.Empty;
+			if (!won)
+			{
+				// Middle Word DNF: hedef kelimeye en yakın alt/üst sınır farkına göre sırala (küçük fark = daha üst sıra)
+				if (mk.StartsWith("middle_") && !string.IsNullOrEmpty(scoreSummary))
+				{
+					int dist = ParseTrailingNumber(scoreSummary);
+					if (dist >= 0) return 900000 + dist;
+				}
+				return 999999;
+			}
+
+			// Tahmin tabanlı modlar (Wordle: N/6, MiddleWord: N/12)
+			if ((mk.StartsWith("wordle_") || mk.StartsWith("middle_")) && !string.IsNullOrEmpty(scoreSummary))
+			{
+				int slashIdx = scoreSummary.IndexOf('/');
+				if (slashIdx > 0 && int.TryParse(scoreSummary.Substring(0, slashIdx).Trim(), out int guesses) && guesses > 0)
+					return guesses;
+			}
+
+			// Süre bazlı modlar: 1 saatten uzun süreler ("1sa 05dk 12sn" / "1h 05m 12s")
 			if (!string.IsNullOrEmpty(scoreSummary))
 			{
+				int hIdx = scoreSummary.IndexOf("sa ");
+				if (hIdx < 0) hIdx = scoreSummary.IndexOf("h ");
+				if (hIdx > 0 && int.TryParse(scoreSummary.Substring(0, hIdx).Trim(), out int hours))
+				{
+					int restMins = 0, restSecs = 0;
+					string rest = scoreSummary.Substring(hIdx + 2).Trim();
+					string[] parts = rest.Split(' ');
+					foreach (string pt in parts)
+					{
+						if (pt.EndsWith("dk") && int.TryParse(pt.Substring(0, pt.Length - 2), out int m)) restMins = m;
+						else if (pt.EndsWith("m") && int.TryParse(pt.Substring(0, pt.Length - 1), out int m2)) restMins = m2;
+						else if (pt.EndsWith("sn") && int.TryParse(pt.Substring(0, pt.Length - 2), out int s)) restSecs = s;
+						else if (pt.EndsWith("s") && int.TryParse(pt.Substring(0, pt.Length - 1), out int s2)) restSecs = s2;
+					}
+					return hours * 3600 + restMins * 60 + restSecs;
+				}
+
 				int colonIdx = scoreSummary.IndexOf(':');
 				if (colonIdx >= 2 && colonIdx + 2 < scoreSummary.Length)
 				{
@@ -169,11 +233,21 @@ namespace Queens.Data
 				}
 			}
 
-			// Tahmin/adım bazlı modlar (Wordle, MiddleWord, WordLadder)
 			if (details != null && details.Count > 0)
 				return details.Count;
 
 			return 1;
+		}
+
+		private static int ParseTrailingNumber(string text)
+		{
+			if (string.IsNullOrEmpty(text)) return -1;
+			int end = text.Length - 1;
+			while (end >= 0 && !char.IsDigit(text[end])) end--;
+			if (end < 0) return -1;
+			int start = end;
+			while (start > 0 && char.IsDigit(text[start - 1])) start--;
+			return int.TryParse(text.Substring(start, end - start + 1), out int val) ? val : -1;
 		}
 
 		public static string BuildShareText(string dateKey, string modeTitle, bool won, string scoreSummary, bool usedHint, bool isTurkish, bool usedCheck = false)
@@ -196,6 +270,79 @@ namespace Queens.Data
 			string summaryPart = !string.IsNullOrEmpty(scoreSummary) ? $" | {scoreSummary}" : string.Empty;
 
 			return $"Puzzle Hub — {displayDate}\n{modeTitle}\n{status}{summaryPart} | {hintText}{checkText}";
+		}
+
+		public static bool HasAnyDailyWinToday()
+		{
+			string today = GetTodayKey();
+			for (int i = 0; i < Data.results.Count; i++)
+			{
+				var r = Data.results[i];
+				if (r != null && r.completed && r.won && r.dateKey == today)
+					return true;
+			}
+			return false;
+		}
+
+		public static int GetTodayCompletedCount()
+		{
+			string today = GetTodayKey();
+			int count = 0;
+			for (int i = 0; i < Data.results.Count; i++)
+			{
+				var r = Data.results[i];
+				if (r != null && r.completed && r.dateKey == today)
+					count++;
+			}
+			return count;
+		}
+
+		public static int GetGeneralDailyStreak() => ComputeStreakForFilter(_ => true).current;
+		public static int GetBestGeneralDailyStreak() => ComputeStreakForFilter(_ => true).best;
+
+		public static int GetGameDailyStreak(string modeKeyPrefix) =>
+			ComputeStreakForFilter(r => r.modeKey != null && r.modeKey.StartsWith(modeKeyPrefix)).current;
+
+		private static (int current, int best) ComputeStreakForFilter(Func<DailyPuzzleResult, bool> predicate)
+		{
+			var wonDates = new HashSet<DateTime>();
+			for (int i = 0; i < Data.results.Count; i++)
+			{
+				var r = Data.results[i];
+				if (r == null || !r.completed || !r.won || !predicate(r)) continue;
+				if (DateTime.TryParseExact(r.dateKey, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out DateTime dt))
+					wonDates.Add(dt.Date);
+			}
+
+			if (wonDates.Count == 0) return (0, 0);
+
+			DateTime today = DateTime.Now.Date;
+			DateTime cursor = wonDates.Contains(today) ? today : today.AddDays(-1);
+			int current = 0;
+			while (wonDates.Contains(cursor))
+			{
+				current++;
+				cursor = cursor.AddDays(-1);
+			}
+
+			var sorted = new List<DateTime>(wonDates);
+			sorted.Sort();
+			int best = 1;
+			int run = 1;
+			for (int i = 1; i < sorted.Count; i++)
+			{
+				if ((sorted[i] - sorted[i - 1]).Days == 1)
+				{
+					run++;
+					if (run > best) best = run;
+				}
+				else
+				{
+					run = 1;
+				}
+			}
+
+			return (current, Mathf.Max(best, current));
 		}
 	}
 }

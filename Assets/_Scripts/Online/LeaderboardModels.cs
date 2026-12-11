@@ -22,6 +22,7 @@ namespace Queens.Online
 		public string playerId;
 		public string nickname;
 		public string friendCode;
+		public string bannerId;
 	}
 
 	[Serializable]
@@ -47,6 +48,7 @@ namespace Queens.Online
 		public string scoreSummary;
 		public bool usedHint;
 		public bool isMe;
+		public string bannerId;
 	}
 
 	[Serializable]
@@ -54,6 +56,7 @@ namespace Queens.Online
 	{
 		public string playerId;       // Cihazın benzersiz ID'si (Supabase auth.uid ile eşleşecek)
 		public string accessToken;    // Sunucu oturum anahtarı (JWT)
+		public string refreshToken;   // Uzun ömürlü yenileme anahtarı (oturumun açık kalması için)
 		public string nickname;       // Kullanıcının seçtiği görünen ad
 		public string friendCode;     // Örn: "OYUNCU#4821"
 		public bool isRegistered;     // Anonim yerine e-posta/şifre ile bağlı mı?

@@ -135,9 +135,19 @@ namespace Queens.WordLadder.Controller
 
 		private void OnApplicationQuit() => SaveActiveSession();
 
+		private bool IsBlockingModalOpen()
+		{
+			Transform htp = transform.Find("HowToPlayModal");
+			if (htp != null && htp.gameObject.activeSelf) return true;
+			Transform dict = transform.Find("DictionaryModal");
+			if (dict != null && dict.gameObject.activeSelf) return true;
+			Transform settings = transform.parent != null ? transform.parent.Find("SettingsPanel") : null;
+			return settings != null && settings.gameObject.activeSelf;
+		}
+
 		private void Update()
 		{
-			if (!_isBuilt || _isGameOver || Keyboard.current == null) return;
+			if (!_isBuilt || _isGameOver || Keyboard.current == null || IsBlockingModalOpen()) return;
 
 			if (Keyboard.current.backspaceKey.wasPressedThisFrame)
 				OnBackspacePressed();
@@ -147,7 +157,7 @@ namespace Queens.WordLadder.Controller
 
 		private void HandlePhysicalTextInput(char c)
 		{
-			if (!_isBuilt || _isGameOver || !char.IsLetter(c)) return;
+			if (!_isBuilt || _isGameOver || IsBlockingModalOpen() || !char.IsLetter(c)) return;
 			string upper = WordleCulture.ToUpper(c.ToString(), _currentLanguage);
 			if (upper.Length == 1) OnLetterPressed(upper[0]);
 		}
@@ -168,6 +178,11 @@ namespace Queens.WordLadder.Controller
 			}
 
 			StartNewGame(language);
+			if (!StatsSaveService.HasSeenHowTo("ladder"))
+			{
+				StatsSaveService.MarkHowToSeen("ladder");
+				WordGameUIHelper.ShowHowToPlay(transform, GameHowToType.WordLadder, _sharedFont);
+			}
 		}
 
 		public void OpenDailyWordLadder(WordleLanguage language, string dateKey, int seed)
@@ -180,7 +195,7 @@ namespace Queens.WordLadder.Controller
 			if (_langButtonObj != null) _langButtonObj.SetActive(false);
 
 			DailyPuzzleResult completed = DailySaveService.GetResult(dateKey, _dailyModeKey);
-			if (completed != null && completed.completed && completed.detailLines != null && completed.detailLines.Count > 1)
+			if (completed != null && completed.completed && completed.detailLines != null && completed.detailLines.Count >= 1)
 			{
 				ShowCompletedDailyWordLadder(language, completed, seed);
 				return;
@@ -194,6 +209,11 @@ namespace Queens.WordLadder.Controller
 			}
 
 			StartNewGame(language, seed);
+			if (!StatsSaveService.HasSeenHowTo("ladder"))
+			{
+				StatsSaveService.MarkHowToSeen("ladder");
+				WordGameUIHelper.ShowHowToPlay(transform, GameHowToType.WordLadder, _sharedFont);
+			}
 		}
 
 		private void RestoreFromSession(ActiveWordLadderSession saved, int? deterministicSeed = null)

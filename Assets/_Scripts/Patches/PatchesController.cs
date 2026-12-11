@@ -133,15 +133,41 @@ namespace Queens.Patches.Controller
 		private GameObject _victoryBannerObj;
 		private TextMeshProUGUI _victoryBannerText;
 
+		private bool _isRandomMode;
+
 		public void OpenPatches(int boardSize = 6, PatchesDifficulty difficulty = PatchesDifficulty.Medium)
 		{
+			_isRandomMode = false;
 			_isDailyMode = false;
-			_boardSize = boardSize == 7 ? 7 : 6;
+			_boardSize = Mathf.Clamp(boardSize, 5, 8);
 			_difficulty = difficulty;
 			gameObject.SetActive(true);
 			EnsureBuilt();
 			if (_sizeBtnObj != null) _sizeBtnObj.SetActive(true);
 			StartNewGame(_boardSize, null, _difficulty);
+			if (!StatsSaveService.HasSeenHowTo("patches"))
+			{
+				StatsSaveService.MarkHowToSeen("patches");
+				WordGameUIHelper.ShowHowToPlay(transform, GameHowToType.Patches, _sharedFont);
+			}
+		}
+
+		public void OpenRandomPatches()
+		{
+			_isRandomMode = true;
+			_isDailyMode = false;
+			_boardSize = UnityEngine.Random.Range(5, 9);
+			PatchesDifficulty[] diffs = { PatchesDifficulty.Easy, PatchesDifficulty.Medium, PatchesDifficulty.Hard };
+			_difficulty = diffs[UnityEngine.Random.Range(0, diffs.Length)];
+			gameObject.SetActive(true);
+			EnsureBuilt();
+			if (_sizeBtnObj != null) _sizeBtnObj.SetActive(true);
+			StartNewGame(_boardSize, null, _difficulty);
+			if (!StatsSaveService.HasSeenHowTo("patches"))
+			{
+				StatsSaveService.MarkHowToSeen("patches");
+				WordGameUIHelper.ShowHowToPlay(transform, GameHowToType.Patches, _sharedFont);
+			}
 		}
 
 		public void RefreshThemeColors()
@@ -153,6 +179,7 @@ namespace Queens.Patches.Controller
 
 		public void OpenDailyPatches(int boardSize, string dateKey, int seed, PatchesDifficulty difficulty = PatchesDifficulty.Medium)
 		{
+			_isRandomMode = false;
 			_isDailyMode = true;
 			_boardSize = boardSize == 7 ? 7 : 6;
 			_difficulty = difficulty;
@@ -170,6 +197,11 @@ namespace Queens.Patches.Controller
 			}
 
 			StartNewGame(_boardSize, seed, _difficulty);
+			if (!StatsSaveService.HasSeenHowTo("patches"))
+			{
+				StatsSaveService.MarkHowToSeen("patches");
+				WordGameUIHelper.ShowHowToPlay(transform, GameHowToType.Patches, _sharedFont);
+			}
 
 			ActivePatchesSession saved = SessionSaveService.GetDailyPatchesSession();
 			if (saved != null && saved.hasActiveGame && saved.dateKey == dateKey &&
@@ -247,6 +279,9 @@ namespace Queens.Patches.Controller
 		private void Update()
 		{
 			if (!_isBuilt || !gameObject.activeInHierarchy || _timerText == null) return;
+			bool showTimer = !StatsSaveService.Data.zenModeEnabled;
+			if (_timerText.gameObject.activeSelf != showTimer)
+				_timerText.gameObject.SetActive(showTimer);
 			float elapsed = _isGameWon
 				? _finalElapsed
 				: (_accumulatedElapsed + (_startTime > 0f ? Mathf.Max(0f, Time.realtimeSinceStartup - _startTime) : 0f));
@@ -544,7 +579,20 @@ namespace Queens.Patches.Controller
 			_victoryBannerText.raycastTarget = false;
 			_victoryBannerObj.SetActive(false);
 
-			_newGameBtnObj = WordGameUIHelper.CreateStyledButton(transform, "NewPatchesBtn", "Sonraki Bölüm", _sharedFont, new Vector2(0.5f, 0.145f), Vector2.zero, new Vector2(440f, 92f), () => { SoundManager.PlayNewPuzzle(); StartNewGame(_boardSize); }, 30f);
+			_newGameBtnObj = WordGameUIHelper.CreateStyledButton(transform, "NewPatchesBtn", "Sonraki Bölüm", _sharedFont, new Vector2(0.5f, 0.145f), Vector2.zero, new Vector2(440f, 92f), () =>
+			{
+				SoundManager.PlayNewPuzzle();
+				if (_isRandomMode)
+				{
+					int rSize = UnityEngine.Random.Range(5, 9);
+					PatchesDifficulty[] diffs = { PatchesDifficulty.Easy, PatchesDifficulty.Medium, PatchesDifficulty.Hard };
+					StartNewGame(rSize, null, diffs[UnityEngine.Random.Range(0, diffs.Length)]);
+				}
+				else
+				{
+					StartNewGame(_boardSize);
+				}
+			}, 30f);
 			_newGameBtnObj.SetActive(false);
 
 			_dailyShareBtnObj = WordGameUIHelper.CreateStyledButton(transform, "DailySharePatchesBtn", "Paylaş", _sharedFont, new Vector2(0.5f, 0.145f), Vector2.zero, new Vector2(400f, 92f), () =>
@@ -1297,13 +1345,20 @@ namespace Queens.Patches.Controller
 			if (_isGameWon || _level == null) return;
 			HideHintBox();
 			_isGameWon = true;
-			_finalElapsed = _accumulatedElapsed + (_startTime > 0f ? Mathf.Max(0f, Time.realtimeSinceStartup - _startTime) : 0f);
+			float delta = _startTime > 0f ? Mathf.Max(0f, Time.realtimeSinceStartup - _startTime) : 0f;
+			_finalElapsed = _accumulatedElapsed + delta;
 			_startTime = 0f;
+			if (delta > 0f) StatsSaveService.AddPlayTime(delta);
 
 			_placedPatches.Clear();
 			_placedPatches.AddRange(_level.Solution);
 			RedrawPlacedPatches();
-			if (_isDailyMode) SessionSaveService.ClearDailyPatchesSession();
+			if (_isDailyMode)
+			{
+				SessionSaveService.ClearDailyPatchesSession();
+				DailySaveService.SaveResult(_dailyDateKey, _dailyModeKey, false, string.Empty,
+					ThemeManager.IsTurkish ? "Pes Edildi" : "Gave Up", null, _usedHint, _usedCheck, _boardSize);
+			}
 
 			if (_giveUpBtnObj != null) _giveUpBtnObj.SetActive(false);
 			if (_bottomBarObj != null) _bottomBarObj.SetActive(false);
@@ -1376,10 +1431,11 @@ namespace Queens.Patches.Controller
 				}
 				Color origBorder = img != null ? new Color(img.color.r, img.color.g, img.color.b, 0.96f) : Color.white;
 				DOTween.Sequence()
+					.SetLink(pt.gameObject)
 					.SetDelay(i * 0.02f)
-					.AppendCallback(() => SetBorderFrameColor(pt, new Color(1f, 0.94f, 0.72f, 1f)))
+					.AppendCallback(() => { if (pt != null) SetBorderFrameColor(pt, new Color(1f, 0.94f, 0.72f, 1f)); })
 					.AppendInterval(0.14f)
-					.AppendCallback(() => SetBorderFrameColor(pt, origBorder));
+					.AppendCallback(() => { if (pt != null) SetBorderFrameColor(pt, origBorder); });
 			}
 			_boardFrameRect.DOKill(true);
 			_boardFrameRect.DOPunchScale(new Vector3(0.025f, 0.025f, 0f), 0.30f, 4, 0.4f);

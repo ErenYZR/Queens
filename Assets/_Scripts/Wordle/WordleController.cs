@@ -121,9 +121,19 @@ namespace Queens.Wordle.Controller
 			}
 		}
 
+		private bool IsBlockingModalOpen()
+		{
+			Transform htp = transform.Find("HowToPlayModal");
+			if (htp != null && htp.gameObject.activeSelf) return true;
+			Transform dict = transform.Find("DictionaryModal");
+			if (dict != null && dict.gameObject.activeSelf) return true;
+			Transform settings = transform.parent != null ? transform.parent.Find("SettingsPanel") : null;
+			return settings != null && settings.gameObject.activeSelf;
+		}
+
 		private void Update()
 		{
-			if (!_isBuilt || _isGameOver || Keyboard.current == null) return;
+			if (!_isBuilt || _isGameOver || Keyboard.current == null || IsBlockingModalOpen()) return;
 
 			if (Keyboard.current.backspaceKey.wasPressedThisFrame)
 			{
@@ -137,7 +147,7 @@ namespace Queens.Wordle.Controller
 
 		private void HandlePhysicalTextInput(char c)
 		{
-			if (!_isBuilt || _isGameOver) return;
+			if (!_isBuilt || _isGameOver || IsBlockingModalOpen()) return;
 			if (!char.IsLetter(c)) return;
 
 			string upper = WordleCulture.ToUpper(c.ToString(), _currentLanguage);
@@ -192,13 +202,19 @@ namespace Queens.Wordle.Controller
 			if (_langButtonObj != null) _langButtonObj.SetActive(true);
 
 			ActiveWordleSession saved = SessionSaveService.GetWordleSession(language);
-			if (saved.hasActiveGame && !string.IsNullOrEmpty(saved.targetWord))
+			if (saved.hasActiveGame && !string.IsNullOrEmpty(saved.targetWord) && saved.targetWord.Length == wordLength)
 			{
 				RestoreSavedGame(saved);
 			}
 			else
 			{
 				StartNewGame(language, wordLength);
+			}
+
+			if (!StatsSaveService.HasSeenHowTo("wordle"))
+			{
+				StatsSaveService.MarkHowToSeen("wordle");
+				WordGameUIHelper.ShowHowToPlay(transform, GameHowToType.Wordle, _sharedFont);
 			}
 		}
 
@@ -240,10 +256,17 @@ namespace Queens.Wordle.Controller
 			if (saved.hasActiveGame && saved.dateKey == dateKey && !string.IsNullOrEmpty(saved.targetWord))
 			{
 				RestoreSavedGame(saved);
-				return;
+			}
+			else
+			{
+				StartNewGame(language, 5, dailyWord);
 			}
 
-			StartNewGame(language, 5, dailyWord);
+			if (!StatsSaveService.HasSeenHowTo("wordle"))
+			{
+				StatsSaveService.MarkHowToSeen("wordle");
+				WordGameUIHelper.ShowHowToPlay(transform, GameHowToType.Wordle, _sharedFont);
+			}
 		}
 
 		public void CloseWordle()
@@ -714,13 +737,21 @@ namespace Queens.Wordle.Controller
 			if (!_isBuilt || _isGameOver) return;
 
 			_isGameOver = true;
-			StatsSaveService.AddPlayTime(Mathf.Max(0f, Time.realtimeSinceStartup - _gameStartTime));
+			if (_gameStartTime > 0f)
+				StatsSaveService.AddPlayTime(Mathf.Max(0f, Time.realtimeSinceStartup - _gameStartTime));
 			_gameStartTime = 0f;
 			StatsSaveService.RecordWordleLoss(_currentLanguage.ToString(), _wordLength);
 
 			if (_isDailyMode)
 			{
-				DailySaveService.SaveResult(_dailyDateKey, _dailyModeKey, false, _targetWord, $"Pes Edildi — {_targetWord}", _submittedGuesses);
+				SessionSaveService.ClearWordleSession(_currentLanguage, isDaily: true);
+				string summary = ThemeManager.IsTurkish ? $"Pes Edildi — {_targetWord}" : $"Gave Up — {_targetWord}";
+				DailySaveService.SaveResult(_dailyDateKey, _dailyModeKey, false, _targetWord, summary, _submittedGuesses);
+				bool tr = ThemeManager.IsTurkish;
+				string modeTitle = _currentLanguage == WordleLanguage.TR
+					? (tr ? "Günlük Wordle (TR)" : "Daily Wordle (TR)")
+					: (tr ? "Günlük Wordle (EN)" : "Daily Wordle (EN)");
+				_lastShareText = DailySaveService.BuildShareText(_dailyDateKey, modeTitle, false, "X/6", false, tr);
 			}
 			else
 			{

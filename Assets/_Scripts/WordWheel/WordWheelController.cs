@@ -101,17 +101,35 @@ namespace Queens.WordWheel
 				}
 			}
 
-			if (Input.GetKeyDown(KeyCode.Space))
+			if (UnityEngine.InputSystem.Keyboard.current != null &&
+				UnityEngine.InputSystem.Keyboard.current.spaceKey.wasPressedThisFrame)
 			{
 				ShuffleWheel();
 			}
 		}
+
+		private void OnApplicationPause(bool pauseStatus)
+		{
+			if (pauseStatus) SaveActiveSession();
+		}
+
+		private void OnApplicationFocus(bool hasFocus)
+		{
+			if (!hasFocus) SaveActiveSession();
+		}
+
+		private void OnApplicationQuit() => SaveActiveSession();
 
 		public void OpenWordWheel(WordleLanguage language)
 		{
 			gameObject.SetActive(true);
 			StartNewGame(language);
 			RefreshThemeColors();
+			if (!StatsSaveService.HasSeenHowTo("wheel"))
+			{
+				StatsSaveService.MarkHowToSeen("wheel");
+				WordGameUIHelper.ShowHowToPlay(transform, GameHowToType.WordWheel, _sharedFont);
+			}
 		}
 
 		public void OpenDailyWordWheel(WordleLanguage language, string dateKey)
@@ -119,10 +137,16 @@ namespace Queens.WordWheel
 			gameObject.SetActive(true);
 			StartDailyGame(language, dateKey);
 			RefreshThemeColors();
+			if (!_isInspectingCompleted && !StatsSaveService.HasSeenHowTo("wheel"))
+			{
+				StatsSaveService.MarkHowToSeen("wheel");
+				WordGameUIHelper.ShowHowToPlay(transform, GameHowToType.WordWheel, _sharedFont);
+			}
 		}
 
 		public void CloseWordWheel()
 		{
+			_pendingStart = false;
 			if (gameObject.activeSelf)
 			{
 				SaveActiveSession();
@@ -344,8 +368,11 @@ namespace Queens.WordWheel
 			RefreshAllBoardCells(animate: false);
 			RefreshHeaderAndButtons();
 
-			string modeKey = _currentLanguage == WordleLanguage.TR ? "wheel_tr" : "wheel_en";
-			_lastShareText = DailySaveService.BuildShareText(modeKey, _dailyDateKey, res.won, res.scoreSummary, res.usedHint, res.usedCheck);
+			bool tr = ThemeManager.IsTurkish;
+			string modeTitle = _currentLanguage == WordleLanguage.TR
+				? (tr ? "Günlük Kelime Çarkı (TR)" : "Daily Word Wheel (TR)")
+				: (tr ? "Günlük Kelime Çarkı (EN)" : "Daily Word Wheel (EN)");
+			_lastShareText = DailySaveService.BuildShareText(_dailyDateKey, modeTitle, res.won, res.scoreSummary, res.usedHint, tr, res.usedCheck);
 
 			if (res.won)
 				ShowStatus(ThemeManager.IsTurkish ? $"GÜNLÜK TAMAMLANDI! ({_currentPuzzle.RootWord})" : $"DAILY COMPLETED! ({_currentPuzzle.RootWord})", persistent: true);
@@ -391,6 +418,7 @@ namespace Queens.WordWheel
 			for (int i = 0; i < _nodeTexts.Count && i < _wheelLetters.Count; i++)
 			{
 				_nodeTexts[i].text = _wheelLetters[i].ToString();
+				_nodeRects[i].DOKill(true);
 				_nodeRects[i].DOPunchScale(Vector3.one * 0.14f, 0.2f, 4, 0.4f);
 			}
 		}
@@ -491,7 +519,7 @@ namespace Queens.WordWheel
 			_wheelContainer = wheelObj.GetComponent<RectTransform>();
 			_wheelContainer.anchorMin = new Vector2(0.5f, 0.215f);
 			_wheelContainer.anchorMax = new Vector2(0.5f, 0.215f);
-			_wheelContainer.sizeDelta = new Vector2(540f, 540f);
+			_wheelContainer.sizeDelta = new Vector2(660f, 660f);
 			Image wheelBg = wheelObj.GetComponent<Image>();
 			Color bgCol = ThemeManager.CurrentTheme.BarBg;
 			bgCol.a = 0.90f;
@@ -522,14 +550,19 @@ namespace Queens.WordWheel
 			_nodesLayer.offsetMin = Vector2.zero;
 			_nodesLayer.offsetMax = Vector2.zero;
 
-			// 5. Side Action Buttons (Bonus on Left, Hint on Right)
+			// 5. Bonus Button on Left (İpucu kaldırıldı)
 			_bonusBtnObj = WordGameUIHelper.CreateStyledButton(transform, "BonusBtn", "Bonus: 0", _sharedFont,
-				new Vector2(0.098f, 0.215f), Vector2.zero, new Vector2(152f, 82f), OpenBonusModal, 22f);
+				new Vector2(0.095f, 0.215f), Vector2.zero, new Vector2(164f, 90f), OpenBonusModal, 26f);
 			_bonusBtnText = _bonusBtnObj.GetComponentInChildren<TextMeshProUGUI>();
-
-			_hintBtnObj = WordGameUIHelper.CreateStyledButton(transform, "HintBtn",
-				ThemeManager.IsTurkish ? "İpucu" : "Hint", _sharedFont,
-				new Vector2(0.902f, 0.215f), Vector2.zero, new Vector2(152f, 82f), UseHint, 25f);
+			if (_bonusBtnText != null)
+			{
+				_bonusBtnText.fontStyle = FontStyles.Bold;
+				_bonusBtnText.enableAutoSizing = true;
+				_bonusBtnText.fontSizeMin = 20f;
+				_bonusBtnText.fontSizeMax = 28f;
+				_bonusBtnText.outlineWidth = 0.24f;
+				_bonusBtnText.outlineColor = new Color32(10, 8, 16, 255);
+			}
 
 			// 6. End-game buttons (oyun bitince çarkın yerinde orta-alt alanda görünür)
 			_newGameBtnObj = WordGameUIHelper.CreateStyledButton(transform, "NewWheelBtn",
@@ -692,9 +725,9 @@ namespace Queens.WordWheel
 			_nodeTexts.Clear();
 
 			int n = _wheelLetters.Count;
-			float radius = 188f;
-			float nodeSize = n >= 7 ? 96f : (n == 6 ? 106f : 116f);
-			float charFontSize = n >= 7 ? 46f : 54f;
+			float radius = 236f;
+			float nodeSize = n >= 7 ? 110f : (n == 6 ? 120f : 130f);
+			float charFontSize = n >= 7 ? 54f : 62f;
 
 			for (int i = 0; i < n; i++)
 			{
@@ -931,29 +964,29 @@ namespace Queens.WordWheel
 			if (_bonusBtnObj == null) return;
 
 			ThemePalette theme = ThemeManager.CurrentTheme;
-			GameObject flyObj = new GameObject("BonusFlyText", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(Outline));
+			GameObject flyObj = new GameObject("BonusFlyText", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(Shadow));
 			flyObj.transform.SetParent(transform, false);
 			RectTransform frt = flyObj.GetComponent<RectTransform>();
 			frt.anchorMin = new Vector2(0.5f, 0.455f);
 			frt.anchorMax = new Vector2(0.5f, 0.455f);
 			frt.pivot = new Vector2(0.5f, 0.5f);
 			frt.anchoredPosition = Vector2.zero;
-			frt.sizeDelta = new Vector2(280f, 64f);
+			frt.sizeDelta = new Vector2(360f, 76f);
 
 			TextMeshProUGUI fTxt = flyObj.GetComponent<TextMeshProUGUI>();
 			if (_sharedFont != null) fTxt.font = _sharedFont;
 			fTxt.text = $"+1 {word}";
-			fTxt.fontSize = 36f;
+			fTxt.fontSize = 44f;
 			fTxt.fontStyle = FontStyles.Bold;
 			fTxt.alignment = TextAlignmentOptions.Center;
-			fTxt.color = theme.AccentText;
+			fTxt.color = theme.Id == "daylight" ? theme.AccentText : Color.Lerp(theme.AccentText, Color.white, 0.28f);
+			fTxt.outlineWidth = 0.16f;
+			fTxt.outlineColor = new Color32(12, 10, 18, 230);
 			fTxt.raycastTarget = false;
 
-			Outline fol = flyObj.GetComponent<Outline>();
-			Color olCol = theme.BarBg;
-			olCol.a = 0.96f;
-			fol.effectColor = olCol;
-			fol.effectDistance = new Vector2(2.5f, 2.5f);
+			Shadow sh = flyObj.GetComponent<Shadow>();
+			sh.effectColor = new Color(0f, 0f, 0f, 0.72f);
+			sh.effectDistance = new Vector2(0f, -3.5f);
 
 			Vector3 startWorld = frt.position;
 			Vector3 targetWorld = _bonusBtnObj.transform.position;
@@ -1165,8 +1198,15 @@ namespace Queens.WordWheel
 					false,
 					_currentPuzzle.RootWord.Length);
 
-				_lastShareText = DailySaveService.BuildShareText(modeKey, _dailyDateKey, won, summary, _usedHint, false);
+				bool tr = ThemeManager.IsTurkish;
+				string modeTitle = _currentLanguage == WordleLanguage.TR
+					? (tr ? "Günlük Kelime Çarkı (TR)" : "Daily Word Wheel (TR)")
+					: (tr ? "Günlük Kelime Çarkı (EN)" : "Daily Word Wheel (EN)");
+				_lastShareText = DailySaveService.BuildShareText(_dailyDateKey, modeTitle, won, summary, _usedHint, tr);
 			}
+
+			if (_elapsedSeconds > 0f)
+				StatsSaveService.AddPlayTime(_elapsedSeconds);
 
 			RefreshHeaderAndButtons();
 		}

@@ -92,6 +92,42 @@ namespace Queens.Data
 	}
 
 	[Serializable]
+	public class ActiveSudokuSession
+	{
+		public bool hasActiveGame;
+		public string dateKey;
+		public int difficulty;
+		public int[] givens;
+		public int[] solution;
+		public int[] board;
+		public int[] notesMask;
+		public float elapsedSeconds;
+		public bool usedHint;
+		public bool usedCheck;
+	}
+
+	[Serializable]
+	public class FlowPathEntry
+	{
+		public List<int> cells = new List<int>();
+	}
+
+	[Serializable]
+	public class ActiveFlowSession
+	{
+		public bool hasActiveGame;
+		public string dateKey;
+		public int difficulty;
+		public int size;
+		public int colorCount;
+		public int[] endpoints;
+		public List<FlowPathEntry> solutionPaths = new List<FlowPathEntry>();
+		public List<FlowPathEntry> playerPaths = new List<FlowPathEntry>();
+		public float elapsedSeconds;
+		public bool usedHint;
+	}
+
+	[Serializable]
 	public class CachedQueensLevel
 	{
 		public int boardSize;
@@ -125,6 +161,10 @@ namespace Queens.Data
 		public ActiveWordWheelSession dailyWheelTR = new ActiveWordWheelSession();
 		public ActiveWordWheelSession dailyWheelEN = new ActiveWordWheelSession();
 		public ActivePatchesSession dailyPatches = new ActivePatchesSession();
+		public ActiveSudokuSession freeSudoku = new ActiveSudokuSession();
+		public ActiveSudokuSession dailySudoku = new ActiveSudokuSession();
+		public ActiveFlowSession freeFlow = new ActiveFlowSession();
+		public ActiveFlowSession dailyFlow = new ActiveFlowSession();
 	}
 
 	/// <summary>
@@ -169,8 +209,23 @@ namespace Queens.Data
 			if (_data.cachedLevels7 == null) _data.cachedLevels7 = new List<CachedQueensLevel>();
 			if (_data.wordleTR == null) _data.wordleTR = new ActiveWordleSession();
 			if (_data.wordleEN == null) _data.wordleEN = new ActiveWordleSession();
+			if (_data.dailyWordleTR == null) _data.dailyWordleTR = new ActiveWordleSession();
+			if (_data.dailyWordleEN == null) _data.dailyWordleEN = new ActiveWordleSession();
 			if (_data.middleTR == null) _data.middleTR = new ActiveMiddleWordSession();
 			if (_data.middleEN == null) _data.middleEN = new ActiveMiddleWordSession();
+			if (_data.dailyMiddleTR == null) _data.dailyMiddleTR = new ActiveMiddleWordSession();
+			if (_data.dailyMiddleEN == null) _data.dailyMiddleEN = new ActiveMiddleWordSession();
+			if (_data.ladderTR == null) _data.ladderTR = new ActiveWordLadderSession();
+			if (_data.ladderEN == null) _data.ladderEN = new ActiveWordLadderSession();
+			if (_data.dailyLadderTR == null) _data.dailyLadderTR = new ActiveWordLadderSession();
+			if (_data.dailyLadderEN == null) _data.dailyLadderEN = new ActiveWordLadderSession();
+			if (_data.wheelTR == null) _data.wheelTR = new ActiveWordWheelSession();
+			if (_data.wheelEN == null) _data.wheelEN = new ActiveWordWheelSession();
+			if (_data.dailyWheelTR == null) _data.dailyWheelTR = new ActiveWordWheelSession();
+			if (_data.dailyWheelEN == null) _data.dailyWheelEN = new ActiveWordWheelSession();
+			if (_data.dailyPatches == null) _data.dailyPatches = new ActivePatchesSession();
+			if (_data.freeSudoku == null) _data.freeSudoku = new ActiveSudokuSession();
+			if (_data.dailySudoku == null) _data.dailySudoku = new ActiveSudokuSession();
 		}
 
 		public static void Save()
@@ -325,6 +380,58 @@ namespace Queens.Data
 			s.elapsedSeconds = 0f;
 			s.usedHint = false;
 			s.usedCheck = false;
+			Save();
+		}
+
+		public static ActiveSudokuSession GetSudokuSession(bool isDaily)
+		{
+			if (isDaily)
+			{
+				if (Data.dailySudoku == null) Data.dailySudoku = new ActiveSudokuSession();
+				return Data.dailySudoku;
+			}
+			if (Data.freeSudoku == null) Data.freeSudoku = new ActiveSudokuSession();
+			return Data.freeSudoku;
+		}
+
+		public static void ClearSudokuSession(bool isDaily)
+		{
+			var s = GetSudokuSession(isDaily);
+			s.hasActiveGame = false;
+			s.dateKey = string.Empty;
+			s.givens = null;
+			s.solution = null;
+			s.board = null;
+			s.notesMask = null;
+			s.elapsedSeconds = 0f;
+			s.usedHint = false;
+			s.usedCheck = false;
+			Save();
+		}
+
+		public static ActiveFlowSession GetFlowSession(bool isDaily)
+		{
+			if (isDaily)
+			{
+				if (Data.dailyFlow == null) Data.dailyFlow = new ActiveFlowSession();
+				return Data.dailyFlow;
+			}
+			if (Data.freeFlow == null) Data.freeFlow = new ActiveFlowSession();
+			return Data.freeFlow;
+		}
+
+		public static void ClearFlowSession(bool isDaily)
+		{
+			var s = GetFlowSession(isDaily);
+			s.hasActiveGame = false;
+			s.dateKey = string.Empty;
+			s.size = 0;
+			s.colorCount = 0;
+			s.endpoints = null;
+			s.solutionPaths?.Clear();
+			s.playerPaths?.Clear();
+			s.elapsedSeconds = 0f;
+			s.usedHint = false;
 			Save();
 		}
 	}

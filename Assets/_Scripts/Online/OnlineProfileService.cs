@@ -111,7 +111,7 @@ namespace Queens.Online
 
 		private static string GenerateFriendCode(string nickname)
 		{
-			int num = UnityEngine.Random.Range(1000, 9999);
+			int num = UnityEngine.Random.Range(1000, 10000);
 			return $"{SanitizePrefix(nickname)}#{num}";
 		}
 
@@ -123,7 +123,7 @@ namespace Queens.Online
 				if (idx >= 0 && idx + 1 < code.Length)
 					return code.Substring(idx + 1);
 			}
-			return UnityEngine.Random.Range(1000, 9999).ToString();
+			return UnityEngine.Random.Range(1000, 10000).ToString();
 		}
 
 		private static string SanitizePrefix(string raw)

@@ -108,12 +108,12 @@ namespace Queens.UI
 				"daylight",
 				"Aydınlık Tema",
 				"Light Theme",
-				new Color(0.95f, 0.92f, 0.87f, 0.42f),
-				new Color(0.94f, 0.90f, 0.84f, 0.92f),
-				new Color(0.96f, 0.93f, 0.88f, 1f),
-				new Color(0.76f, 0.48f, 0.28f, 0.90f),
-				new Color(0.17f, 0.14f, 0.16f, 1f),
-				new Color(0.62f, 0.32f, 0.16f, 1f)),
+				new Color(0.95f, 0.92f, 0.87f, 0.64f),
+				new Color(0.95f, 0.92f, 0.86f, 0.97f),
+				new Color(0.97f, 0.94f, 0.90f, 1f),
+				new Color(0.72f, 0.44f, 0.24f, 0.92f),
+				new Color(0.15f, 0.12f, 0.14f, 1f),
+				new Color(0.52f, 0.24f, 0.08f, 1f)),
 
 			new ThemePalette(
 				"calm",
@@ -135,7 +135,40 @@ namespace Queens.UI
 				new Color(0.10f, 0.12f, 0.24f, 1f),
 				new Color(0.49f, 0.66f, 0.95f, 0.88f),
 				new Color(0.92f, 0.94f, 0.98f, 1f),
-				new Color(0.61f, 0.75f, 0.98f, 1f))
+				new Color(0.61f, 0.75f, 0.98f, 1f)),
+
+			new ThemePalette(
+				"midnight",
+				"Gece Mavisi",
+				"Midnight Blue",
+				new Color(0.04f, 0.07f, 0.16f, 0.76f),
+				new Color(0.06f, 0.10f, 0.22f, 0.94f),
+				new Color(0.10f, 0.15f, 0.30f, 1f),
+				new Color(0.44f, 0.68f, 0.98f, 0.90f),
+				new Color(0.94f, 0.97f, 1.00f, 1f),
+				new Color(0.54f, 0.82f, 1.00f, 1f)),
+
+			new ThemePalette(
+				"emerald",
+				"Zümrüt Orman",
+				"Emerald Forest",
+				new Color(0.04f, 0.11f, 0.09f, 0.76f),
+				new Color(0.06f, 0.16f, 0.13f, 0.94f),
+				new Color(0.10f, 0.22f, 0.18f, 1f),
+				new Color(0.36f, 0.84f, 0.60f, 0.90f),
+				new Color(0.93f, 0.98f, 0.95f, 1f),
+				new Color(0.92f, 0.80f, 0.44f, 1f)),
+
+			new ThemePalette(
+				"royal",
+				"Kraliyet Moru",
+				"Royal Plum",
+				new Color(0.09f, 0.05f, 0.14f, 0.76f),
+				new Color(0.13f, 0.08f, 0.20f, 0.94f),
+				new Color(0.19f, 0.12f, 0.28f, 1f),
+				new Color(0.84f, 0.56f, 0.96f, 0.90f),
+				new Color(0.97f, 0.94f, 1.00f, 1f),
+				new Color(0.98f, 0.74f, 0.56f, 1f))
 		};
 
 		public static readonly BackgroundOption[] Backgrounds =
@@ -146,7 +179,11 @@ namespace Queens.UI
 			new BackgroundOption("bg_forest", "Orman", "Forest", "Backgrounds/bg_forest"),
 			new BackgroundOption("bg_cabin", "Orman Kulübesi", "Forest Cabin", "Backgrounds/bg_cabin"),
 			new BackgroundOption("bg_stars", "Yıldızlar", "Starry Night", "Backgrounds/bg_stars"),
-			new BackgroundOption("bg_space", "Uzay", "Outer Space", "Backgrounds/bg_space")
+			new BackgroundOption("bg_space", "Uzay", "Outer Space", "Backgrounds/bg_space"),
+			new BackgroundOption("bg_desert_night", "Çöl Gecesi", "Desert Night", "Backgrounds/bg_desert_night"),
+			new BackgroundOption("bg_autumn_park", "Sonbahar", "Autumn", "Backgrounds/bg_autumn_park"),
+			new BackgroundOption("bg_cherry_blossom", "Kiraz Çiçeği", "Cherry Blossom", "Backgrounds/bg_cherry_blossom"),
+			new BackgroundOption("bg_aurora_snow", "Kutup Işıkları", "Polar Lights", "Backgrounds/bg_aurora_snow")
 		};
 
 		public static readonly QueensPalette[] QueensPalettes =
@@ -411,7 +448,7 @@ namespace Queens.UI
 				{
 					img.color = theme.BarBg;
 				}
-				else if (n == "QueensHintBox" || n == "StatsScroll" || n == "DailyScroll")
+				else if (n == "QueensHintBox" || n == "StatsScroll")
 				{
 					RoundedSpriteProvider.Apply(img, theme.BarBg, 16);
 					Outline ol = img.GetComponent<Outline>();
@@ -425,6 +462,14 @@ namespace Queens.UI
 				else if (n == "VictoryTitleCard")
 				{
 					RoundedSpriteProvider.Apply(img, theme.BarBg, 22);
+					Outline ol = img.GetComponent<Outline>();
+					if (ol != null) ol.effectColor = theme.ButtonBorder;
+				}
+				else if (n == "AppearanceCard" || n == "AudioCard" || n == "GameplayCard" || n == "Card" || n == "ResultCard")
+				{
+					Color cardBg = theme.BarBg;
+					cardBg.a = 0.94f;
+					img.color = cardBg;
 					Outline ol = img.GetComponent<Outline>();
 					if (ol != null) ol.effectColor = theme.ButtonBorder;
 				}
@@ -443,7 +488,8 @@ namespace Queens.UI
 			foreach (Button btn in buttons)
 			{
 				string n = btn.gameObject.name;
-				if (n.StartsWith("Key_") || n == "StatusToast" || n == "DictionaryModal" || n == "MiddleDictModal" || n == "QueensHintBox" || n == "DailyResultModal" || n == "QueensHintDismissOverlay" || n == "PatchesHintDismissOverlay" || n == "HowToPlayModal" || n == "ModeSelectModal")
+				if (n.StartsWith("Key_") || n == "StatusToast" || n == "DictionaryModal" || n == "MiddleDictModal" || n == "QueensHintBox" || n == "DailyResultModal" || n == "QueensHintDismissOverlay" || n == "PatchesHintDismissOverlay" || n == "HowToPlayModal" || n == "ModeSelectModal" ||
+					n == "ResetStatsBtn" || n == "DeleteAccBtn" || n == "ConfirmResetBtn" || n == "ConfirmDelBtn" || n == "AcceptBtn" || n == "RejectBtn" || n == "RemoveBtn")
 					continue;
 				if (btn.GetComponent<Queens.View.CellView>() != null)
 					continue;
@@ -539,6 +585,34 @@ namespace Queens.UI
 			_activeBgTexture = tex;
 			_activeBgSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
 			return _activeBgSprite;
+		}
+
+		private static readonly System.Collections.Generic.Dictionary<string, Sprite> _previewBgSprites =
+			new System.Collections.Generic.Dictionary<string, Sprite>();
+
+		public static Sprite LoadBackgroundPreviewSprite(string bgId)
+		{
+			BackgroundOption chosen = Backgrounds[0];
+			if (!string.IsNullOrEmpty(bgId))
+			{
+				for (int i = 0; i < Backgrounds.Length; i++)
+				{
+					if (Backgrounds[i].Id == bgId)
+					{
+						chosen = Backgrounds[i];
+						break;
+					}
+				}
+			}
+
+			if (_previewBgSprites.TryGetValue(chosen.Id, out Sprite cached) && cached != null)
+				return cached;
+
+			Texture2D tex = Resources.Load<Texture2D>(chosen.ResourcePath);
+			if (tex == null) return null;
+			Sprite sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+			_previewBgSprites[chosen.Id] = sp;
+			return sp;
 		}
 	}
 }

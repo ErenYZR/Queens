@@ -144,7 +144,20 @@ namespace Queens.WordWheel
 		{
 			"NAKIS", "MOSTAR", "SAM", "KORAL", "KAHROL", "YILKI", "RANZAL", "TAKKEL", "MANAS",
 			"PARKA", "SANMA", "SORMA", "YAPMA", "GİTME", "GELME", "BAKMA", "ALMA", "VERME", "KALMA", "DURMA",
+			"ETME", "OLMA", "DEME", "YEME",
 			"BUNU", "BANA", "SANA", "ONA", "SENİ", "BENİ", "ONUN", "OLDU", "DEDİ", "ŞEYİ"
+		};
+
+		// Bulmaca ızgarasına ve kök havuzuna konmayacak bağlaç, edat, zamir/çekimli ek kelimeleri (bonus olarak yine sayılabilir)
+		private static readonly HashSet<string> GridExcludedWordsTR = new HashSet<string>
+		{
+			"AKSİNE", "VEYA", "NESİ", "AMA", "FAKAT", "LAKİN", "ANCAK", "ÇÜNKÜ", "ZİRA", "YOKSA",
+			"HATTA", "ÜSTELİK", "OYSA", "OYSAKİ", "HALBUKİ", "MEĞER", "ŞAYET", "EĞER", "İLE", "İÇİN",
+			"GİBİ", "GÖRE", "KADAR", "RAĞMEN", "DEĞİN", "BERİ", "ÖTÜRÜ", "DOLAYI", "ÜZERE", "BİLE",
+			"HEM", "YAHUT", "VEYAHUT", "YANİ", "ACABA", "KEŞKE", "BARİ", "SANKİ", "GÜYA", "HER",
+			"HİÇ", "KİMİ", "BÖYLE", "ŞÖYLE", "ÖYLE", "NASIL", "NEDEN", "NİÇİN", "KİME", "KİMİN",
+			"NELER", "NEYİ", "NİYE", "HENÜZ", "ZATEN", "ŞİMDİ", "BUNDAN", "ONDAN", "ŞUNDAN", "ONLAR",
+			"BUNLAR", "ŞUNLAR", "BİZİM", "SİZİN", "ONLARA", "KENDİ", "AYRICA", "ÜSTELİK", "ASLINDA"
 		};
 
 		private static readonly HashSet<string> CommonVerbStemsTR = new HashSet<string>
@@ -152,7 +165,9 @@ namespace Queens.WordWheel
 			"ÇIK", "GİT", "GEL", "BAK", "YAP", "VER", "KAL", "DUR", "KOŞ", "SEV",
 			"SOR", "BUL", "TUT", "YAZ", "OKU", "ÇİZ", "KES", "GÜL", "UYU", "KAÇ",
 			"GEÇ", "DÖN", "BİN", "GİY", "SOY", "YIK", "SİL", "SAR", "BAS", "ÇEK",
-			"SAN", "AL", "AT", "AÇ", "ÖR", "ÖP", "YAT", "KALK", "BİL", "GÖR", "DUY"
+			"SAN", "AL", "AT", "AÇ", "ÖR", "ÖP", "YAT", "KALK", "BİL", "GÖR", "DUY",
+			"ET", "OL", "DE", "YE", "KIL", "SAT", "AŞ", "KAZ", "ÇAL", "SÜR", "BÜK", "DİK",
+			"EK", "İN", "UÇ", "ÖL", "DOĞ", "BOĞ", "KOV", "YUT", "GÜT", "ÖV", "SÖV", "DÖV"
 		};
 
 		private void BuildFromRaw(string primaryRaw, string sixRaw, string sevenRaw, string midRaw, string dictRaw)
@@ -192,8 +207,9 @@ namespace Queens.WordWheel
 						topCommonSet.Add(w);
 
 					bool inDict = dictSet.Count == 0 || dictSet.Contains(w);
+					bool isGridExcluded = _language == WordleLanguage.TR && GridExcludedWordsTR.Contains(w);
 					bool isCleanVerbStem = _language == WordleLanguage.TR && CommonVerbStemsTR.Contains(w);
-					if ((w.Length == 3 || w.Length == 4) && (isCleanVerbStem || (freqIndex <= 3500 && inDict)))
+					if (!isGridExcluded && (w.Length == 3 || w.Length == 4) && (isCleanVerbStem || (freqIndex <= 3500 && inDict)))
 					{
 						if (_commonSubWordSet.Add(w))
 							_commonSubWords.Add(w);
@@ -218,7 +234,8 @@ namespace Queens.WordWheel
 						_bonusAllWords.Add(w);
 
 					bool isCommon = topCommonSet.Count == 0 || topCommonSet.Contains(w);
-					if (inDict && isCommon)
+					bool isGridExcluded = _language == WordleLanguage.TR && GridExcludedWordsTR.Contains(w);
+					if (inDict && isCommon && !isGridExcluded)
 					{
 						if (_commonSubWordSet.Add(w))
 							_commonSubWords.Add(w);
@@ -231,20 +248,32 @@ namespace Queens.WordWheel
 				ParseLines(sixRaw, AddCurated567);
 				ParseLines(sevenRaw, AddCurated567);
 
-				// Sözlükteki yaygın (ilk 3500) 6-7 harfli isimleri de kök havuzuna ekle (örn. RÜZGAR)
+				// Sözlükteki yaygın (ilk 8000) 6-7 harfli isimleri de kök havuzuna ekle (daha fazla çeşitlilik)
 				foreach (string cw in topCommonSet)
 				{
-					if ((cw.Length == 6 || cw.Length == 7) && dictSet.Contains(cw) && !_commonSubWordSet.Contains(cw))
+					if ((cw.Length == 6 || cw.Length == 7) && dictSet.Contains(cw))
 					{
 						if (!IsCleanLettersOnly(cw, _language) || !HasVowel(cw, _language)) continue;
-						if (_language == WordleLanguage.TR && IsExcludedTurkishWord(cw)) continue;
+						if (_language == WordleLanguage.TR && (IsExcludedTurkishWord(cw) || GridExcludedWordsTR.Contains(cw))) continue;
 						if (!WordContentFilter.IsAppropriateForPuzzle(cw, _language)) continue;
-						if (_freqRank.TryGetValue(cw, out int rk) && rk <= 3500)
+						if (_freqRank.TryGetValue(cw, out int rk) && rk <= 8000)
 						{
 							if (_commonSubWordSet.Add(cw))
 								_commonSubWords.Add(cw);
 							if (rootSet.Add(cw))
 								_rootCandidates.Add(cw);
+						}
+					}
+				}
+
+				if (_language == WordleLanguage.TR)
+				{
+					foreach (string stem in CommonVerbStemsTR)
+					{
+						if (stem.Length >= 3)
+						{
+							if (_commonSubWordSet.Add(stem)) _commonSubWords.Add(stem);
+							if (_bonusAllSet.Add(stem)) _bonusAllWords.Add(stem);
 						}
 					}
 				}
@@ -391,6 +420,8 @@ namespace Queens.WordWheel
 			int bestFallbackScore = int.MinValue;
 			int maxTries = Math.Min(180, order.Count);
 
+			bool skipThreeLetters = !deterministicSeed.HasValue && rng.Next(100) < 35;
+
 			for (int attempt = 0; attempt < maxTries; attempt++)
 			{
 				string root = _rootCandidates[order[attempt]];
@@ -400,7 +431,9 @@ namespace Queens.WordWheel
 				List<string> subWords = FindSubWords(root);
 				if (subWords.Count < 5) continue;
 
-				WordWheelPuzzle puzzle = TryBuildCrossword(root, subWords, rng, out int intersections);
+				WordWheelPuzzle puzzle = TryBuildCrossword(root, subWords, rng, out int intersections, skipThreeLetters);
+				if (puzzle == null && skipThreeLetters)
+					puzzle = TryBuildCrossword(root, subWords, rng, out intersections, false);
 				if (puzzle == null) continue;
 
 				int commonBonusLeft = 0;
@@ -420,20 +453,27 @@ namespace Queens.WordWheel
 				if (puzzle.Slots.Count >= 6)
 				{
 					goodCandidates.Add((puzzle, score));
-					if (goodCandidates.Count >= 8) break;
+					if (goodCandidates.Count >= 14) break;
 				}
 			}
 
 			if (goodCandidates.Count == 0) return bestFallback;
 			goodCandidates.Sort((a, b) => b.score.CompareTo(a.score));
-			int pickRange = deterministicSeed.HasValue ? 1 : Math.Min(3, goodCandidates.Count);
+			int pickRange = deterministicSeed.HasValue ? 1 : Math.Min(10, goodCandidates.Count);
 			return goodCandidates[rng.Next(pickRange)].puzzle;
 		}
 
-		private WordWheelPuzzle TryBuildCrossword(string rootWord, List<string> allSubWords, System.Random rng, out int totalIntersections)
+		private WordWheelPuzzle TryBuildCrossword(string rootWord, List<string> allSubWords, System.Random rng, out int totalIntersections, bool excludeThreeLetterWords = false)
 		{
 			totalIntersections = 0;
-			var candidates = new List<string>(allSubWords);
+			var candidates = new List<string>(allSubWords.Count);
+			for (int i = 0; i < allSubWords.Count; i++)
+			{
+				string w = allSubWords[i];
+				if (excludeThreeLetterWords && w.Length == 3 && w != rootWord) continue;
+				candidates.Add(w);
+			}
+			if (candidates.Count < 4) return null;
 			candidates.Sort((a, b) =>
 			{
 				if (a == rootWord && b != rootWord) return -1;
@@ -613,6 +653,8 @@ namespace Queens.WordWheel
 				if (grid.TryGetValue((r, c), out char existing))
 				{
 					if (existing != word[k]) return false;
+					// Aynı yönde art arda iki dolu hücrenin üstüne başka kelime bindirilemez (örn. KAN üstüne KANI)
+					if (k > 0 && grid.ContainsKey((r - dr, c - dc))) return false;
 					intersections++;
 				}
 				else
@@ -624,7 +666,8 @@ namespace Queens.WordWheel
 				}
 			}
 
-			return intersections > 0;
+			if (intersections == 0 || intersections >= word.Length) return false;
+			return true;
 		}
 
 		private static void PlaceWord(

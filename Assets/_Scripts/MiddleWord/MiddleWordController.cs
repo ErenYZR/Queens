@@ -131,9 +131,21 @@ namespace Queens.MiddleWord.Controller
 			}
 		}
 
+		private bool IsBlockingModalOpen()
+		{
+			Transform htp = transform.Find("HowToPlayModal");
+			if (htp != null && htp.gameObject.activeSelf) return true;
+			Transform dict = transform.Find("DictionaryModal");
+			if (dict != null && dict.gameObject.activeSelf) return true;
+			Transform settings = transform.parent != null ? transform.parent.Find("SettingsPanel") : null;
+			return settings != null && settings.gameObject.activeSelf;
+		}
+
+		private void OnApplicationQuit() => SaveActiveSession();
+
 		private void Update()
 		{
-			if (!_isBuilt || _isGameOver || Keyboard.current == null) return;
+			if (!_isBuilt || _isGameOver || Keyboard.current == null || IsBlockingModalOpen()) return;
 
 			if (Keyboard.current.backspaceKey.wasPressedThisFrame)
 			{
@@ -147,7 +159,7 @@ namespace Queens.MiddleWord.Controller
 
 		private void HandlePhysicalTextInput(char c)
 		{
-			if (!_isBuilt || _isGameOver) return;
+			if (!_isBuilt || _isGameOver || IsBlockingModalOpen()) return;
 			if (c == ' ')
 			{
 				OnLetterPressed(' ');
@@ -177,6 +189,12 @@ namespace Queens.MiddleWord.Controller
 			{
 				StartNewGame(language);
 			}
+
+			if (!StatsSaveService.HasSeenHowTo("middle"))
+			{
+				StatsSaveService.MarkHowToSeen("middle");
+				WordGameUIHelper.ShowHowToPlay(transform, GameHowToType.MiddleWord, _sharedFont);
+			}
 		}
 
 		public void OpenDailyMiddleWord(WordleLanguage language, string dateKey, int seed)
@@ -201,10 +219,17 @@ namespace Queens.MiddleWord.Controller
 			if (saved.hasActiveGame && saved.dateKey == dateKey && saved.guessCount >= 1 && !string.IsNullOrEmpty(saved.targetWord))
 			{
 				RestoreFromSession(saved);
-				return;
+			}
+			else
+			{
+				StartNewGame(language, seed);
 			}
 
-			StartNewGame(language, seed);
+			if (!StatsSaveService.HasSeenHowTo("middle"))
+			{
+				StatsSaveService.MarkHowToSeen("middle");
+				WordGameUIHelper.ShowHowToPlay(transform, GameHowToType.MiddleWord, _sharedFont);
+			}
 		}
 
 		private void ShowCompletedDailyMiddleWord(WordleLanguage language, DailyPuzzleResult res, int seed)
@@ -926,12 +951,16 @@ namespace Queens.MiddleWord.Controller
 			_currentInput = targetWord;
 			RefreshInputDisplay();
 
-			StatsSaveService.AddPlayTime(Mathf.Max(0f, Time.realtimeSinceStartup - _gameStartTime));
+			if (_gameStartTime > 0f)
+				StatsSaveService.AddPlayTime(Mathf.Max(0f, Time.realtimeSinceStartup - _gameStartTime));
 			_gameStartTime = 0f;
 			if (_isDailyMode)
 			{
 				SessionSaveService.ClearMiddleWordSession(_currentLanguage, isDaily: true);
-				string summary = won ? $"{_guessCount}/{MaxGuesses}" : $"X/{MaxGuesses}";
+				int closestDist = Mathf.Max(1, Mathf.Min(_targetIndex - _lowerBoundIndex, _upperBoundIndex - _targetIndex));
+				string summary = won
+					? $"{_guessCount}/{MaxGuesses}"
+					: (ThemeManager.IsTurkish ? $"X/{MaxGuesses} (Fark: {closestDist})" : $"X/{MaxGuesses} (Diff: {closestDist})");
 				List<string> details = new List<string>(_beforeWords.Count + _afterWords.Count);
 				for (int i = 0; i < _beforeWords.Count; i++) details.Add("B:" + _beforeWords[i]);
 				for (int i = 0; i < _afterWords.Count; i++) details.Add("A:" + _afterWords[i]);

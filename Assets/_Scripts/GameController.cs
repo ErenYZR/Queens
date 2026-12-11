@@ -32,6 +32,7 @@ namespace Queens.Controller
 		public event Action OnHintCleared;
 
 		public bool IsDailyMode => _isDailyMode;
+		public bool IsGameWon => _isGameWon;
 		public QueensDifficulty CurrentDifficulty => _currentDifficulty;
 		public int CurrentBoardSize => _board != null ? _board.Size : (_currentModeConfig != null ? _currentModeConfig.boardSize : 6);
 		public bool IsShowingConflictWarning => _showingConflictWarning;
@@ -92,6 +93,7 @@ namespace Queens.Controller
 		private float _levelStartTime;
 		private float _accumulatedElapsed;
 		private bool _isTimerPaused;
+		private bool _isRandomMode;
 		private QueensDifficulty _currentDifficulty = QueensDifficulty.Medium;
 
 		private void Awake()
@@ -145,8 +147,17 @@ namespace Queens.Controller
 			OnMenuRequested?.Invoke();
 		}
 
-		public void StartGameWithDifficulty(int boardSize, QueensDifficulty difficulty)
+		public void StartRandomGame()
 		{
+			int rSize = UnityEngine.Random.Range(5, 9);
+			QueensDifficulty[] diffs = { QueensDifficulty.Easy, QueensDifficulty.Medium, QueensDifficulty.Hard };
+			QueensDifficulty rDiff = diffs[UnityEngine.Random.Range(0, diffs.Length)];
+			StartGameWithDifficulty(rSize, rDiff, keepRandom: true);
+		}
+
+		public void StartGameWithDifficulty(int boardSize, QueensDifficulty difficulty, bool keepRandom = false)
+		{
+			_isRandomMode = keepRandom;
 			LevelConfig cfg = null;
 			if (modeSelections != null)
 			{
@@ -159,7 +170,14 @@ namespace Queens.Controller
 					}
 				}
 			}
-			if (cfg == null) return;
+			if (cfg == null)
+			{
+				cfg = ScriptableObject.CreateInstance<LevelConfig>();
+				cfg.boardSize = Mathf.Clamp(boardSize, 5, 8);
+				cfg.modeName = $"{cfg.boardSize}x{cfg.boardSize}";
+				cfg.minShapesToInject = 0;
+				cfg.maxShapesToInject = 0;
+			}
 
 			_currentDifficulty = difficulty;
 			if (difficulty == QueensDifficulty.Medium)
@@ -229,7 +247,14 @@ namespace Queens.Controller
 					}
 				}
 			}
-			if (cfg == null) return;
+			if (cfg == null)
+			{
+				cfg = ScriptableObject.CreateInstance<LevelConfig>();
+				cfg.boardSize = Mathf.Clamp(boardSize, 5, 8);
+				cfg.modeName = $"{cfg.boardSize}x{cfg.boardSize}";
+				cfg.minShapesToInject = 0;
+				cfg.maxShapesToInject = 0;
+			}
 
 			_isDailyMode = true;
 			_currentDifficulty = difficulty;
@@ -272,12 +297,27 @@ namespace Queens.Controller
 			if (res == null || !res.completed || res.boardSize <= 0 || res.boardRegions == null || res.boardRegions.Length != res.boardSize * res.boardSize)
 				return false;
 
+			if (modeSelections != null)
+			{
+				foreach (var sel in modeSelections)
+				{
+					if (sel.modeConfig != null && sel.modeConfig.boardSize == res.boardSize)
+					{
+						_currentModeConfig = sel.modeConfig;
+						break;
+					}
+				}
+			}
+			if (boardGridLayout != null)
+			{
+				boardGridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+				boardGridLayout.constraintCount = res.boardSize;
+			}
+
 			_isDailyMode = true;
 			_dailyDateKey = res.dateKey;
 			_dailyModeKey = res.modeKey;
 			_isGameWon = false;
-
-			OnGameStarted?.Invoke();
 
 			LevelData completedLevel = ScriptableObject.CreateInstance<LevelData>();
 			completedLevel.gridSize = res.boardSize;
@@ -286,6 +326,7 @@ namespace Queens.Controller
 
 			LoadLevel(completedLevel, res.boardStates, 0f);
 			_isGameWon = true;
+			OnGameStarted?.Invoke();
 			if (!string.IsNullOrEmpty(res.scoreSummary))
 			{
 				string[] parts = res.scoreSummary.Split(':');
@@ -308,6 +349,11 @@ namespace Queens.Controller
 		public void LoadNextLevel()
 		{
 			SoundManager.PlayNewPuzzle();
+			if (_isRandomMode)
+			{
+				StartRandomGame();
+				return;
+			}
 			if (_currentDifficulty != QueensDifficulty.Medium && _currentModeConfig != null)
 			{
 				_isGameWon = false;
@@ -475,6 +521,11 @@ namespace Queens.Controller
 		private void OnCellPointerDown(int x, int y)
 		{
 			if (_isGameWon) return;
+			if (_isTimerPaused)
+			{
+				_isTimerPaused = false;
+				_levelStartTime = Time.realtimeSinceStartup;
+			}
 			ClearHintFeedback();
 
 			_isDragging = true;
@@ -595,9 +646,12 @@ namespace Queens.Controller
 			if (RuleValidator.IsGameWon(_board))
 			{
 				_isGameWon = true;
-				float elapsed = _accumulatedElapsed + Mathf.Max(0f, Time.realtimeSinceStartup - _levelStartTime);
+				float delta = (!_isTimerPaused && _levelStartTime > 0f) ? Mathf.Max(0f, Time.realtimeSinceStartup - _levelStartTime) : 0f;
+				float elapsed = _accumulatedElapsed + delta;
 				_finalElapsed = elapsed;
-				StatsSaveService.AddPlayTime(Mathf.Max(0f, Time.realtimeSinceStartup - _levelStartTime));
+				_isTimerPaused = true;
+				_levelStartTime = 0f;
+				if (delta > 0f) StatsSaveService.AddPlayTime(delta);
 				StatsSaveService.RecordQueensWin(_board.Size, elapsed);
 				if (_isDailyMode)
 				{
@@ -650,12 +704,14 @@ namespace Queens.Controller
 		{
 			if (_board == null || _currentLevelData == null || _isGameWon) return;
 
-			float delta = Mathf.Max(0f, Time.realtimeSinceStartup - _levelStartTime);
-			_accumulatedElapsed += delta;
-			_levelStartTime = Time.realtimeSinceStartup;
-
-			StatsSaveService.AddPlayTime(delta);
-			StatsSaveService.Save();
+			if (!_isTimerPaused && _levelStartTime > 0f)
+			{
+				float delta = Mathf.Max(0f, Time.realtimeSinceStartup - _levelStartTime);
+				_accumulatedElapsed += delta;
+				_levelStartTime = Time.realtimeSinceStartup;
+				StatsSaveService.AddPlayTime(delta);
+				StatsSaveService.Save();
+			}
 
 			var session = SessionSaveService.GetQueensSession(_board.Size, _isDailyMode);
 			session.hasActiveGame = true;
@@ -683,6 +739,7 @@ namespace Queens.Controller
 		private void ReturnToMainMenu()
 		{
 			SoundManager.PlayTap();
+			StopAllCoroutines();
 			SaveActiveQueensSession();
 			_isTimerPaused = true;
 			_levelStartTime = 0f;
@@ -905,7 +962,8 @@ namespace Queens.Controller
 			StatsSaveService.Save();
 			if (_isDailyMode)
 			{
-				DailySaveService.SaveResult(_dailyDateKey, _dailyModeKey, false, string.Empty, "Pes Edildi / Gave Up", null, _usedHintInCurrentLevel);
+				DailySaveService.SaveResult(_dailyDateKey, _dailyModeKey, false, string.Empty,
+					Queens.UI.ThemeManager.IsTurkish ? "Pes Edildi" : "Gave Up", null, _usedHintInCurrentLevel);
 				SessionSaveService.ClearQueensSession(_board.Size, isDaily: true);
 			}
 			else

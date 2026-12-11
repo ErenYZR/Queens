@@ -15,7 +15,9 @@ namespace Queens.UI
 		Wordle,
 		MiddleWord,
 		WordLadder,
-		WordWheel
+		WordWheel,
+		Sudoku,
+		Flow
 	}
 
 	public sealed class DictionaryModalView
@@ -186,6 +188,72 @@ namespace Queens.UI
 
 			Image img = iconObj.GetComponent<Image>();
 			img.sprite = GetShuffleSprite();
+			img.color = ThemeManager.CurrentTheme.ButtonText;
+			img.raycastTarget = false;
+		}
+
+		private static Sprite _eyeSprite;
+
+		public static Sprite GetEyeSprite()
+		{
+			if (_eyeSprite != null) return _eyeSprite;
+
+			const int size = 64;
+			Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+			{
+				filterMode = FilterMode.Bilinear,
+				wrapMode = TextureWrapMode.Clamp
+			};
+
+			Color32 clear = new Color32(0, 0, 0, 0);
+			Color32 white = new Color32(255, 255, 255, 255);
+			Color32[] pixels = new Color32[size * size];
+			for (int i = 0; i < pixels.Length; i++) pixels[i] = clear;
+
+			for (int py = 0; py < size; py++)
+			{
+				for (int px = 0; px < size; px++)
+				{
+					float nx = (px - 31.5f) / 23.5f;
+					if (Mathf.Abs(nx) <= 1f)
+					{
+						float curve = 14f * (1f - nx * nx);
+						float upper = 31.5f + curve;
+						float lower = 31.5f - curve;
+						if (Mathf.Abs(py - upper) <= 2.3f || Mathf.Abs(py - lower) <= 2.3f)
+							pixels[py * size + px] = white;
+					}
+
+					float dx = px - 31.5f;
+					float dy = py - 31.5f;
+					float dist = Mathf.Sqrt(dx * dx + dy * dy);
+					if ((dist >= 6.8f && dist <= 9.6f) || dist <= 4.0f)
+						pixels[py * size + px] = white;
+				}
+			}
+
+			tex.SetPixels32(pixels);
+			tex.Apply();
+			_eyeSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+			return _eyeSprite;
+		}
+
+		public static void ApplyEyeIcon(GameObject btnObj, float iconSize = 40f)
+		{
+			if (btnObj == null) return;
+			Transform existing = btnObj.transform.Find("EyeIcon");
+			GameObject iconObj = existing != null ? existing.gameObject : new GameObject("EyeIcon", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+			if (existing == null) iconObj.transform.SetParent(btnObj.transform, false);
+
+			RectTransform rt = iconObj.GetComponent<RectTransform>();
+			rt.anchorMin = new Vector2(0.5f, 0.5f);
+			rt.anchorMax = new Vector2(0.5f, 0.5f);
+			rt.pivot = new Vector2(0.5f, 0.5f);
+			rt.anchoredPosition = Vector2.zero;
+			rt.sizeDelta = new Vector2(iconSize, iconSize);
+
+			Image img = iconObj.GetComponent<Image>();
+			img.sprite = GetEyeSprite();
 			img.color = ThemeManager.CurrentTheme.ButtonText;
 			img.raycastTarget = false;
 		}
@@ -406,8 +474,8 @@ namespace Queens.UI
 				if (font != null) titleTmp.font = font;
 				titleTmp.textWrappingMode = TextWrappingModes.NoWrap;
 				titleTmp.enableAutoSizing = true;
-				titleTmp.fontSizeMin = 28f;
-				titleTmp.fontSizeMax = 40f;
+				titleTmp.fontSizeMin = 30f;
+				titleTmp.fontSizeMax = 46f;
 				titleTmp.fontStyle = FontStyles.Bold;
 				titleTmp.alignment = TextAlignmentOptions.Center;
 				titleTmp.color = new Color(0.95f, 0.80f, 0.48f, 1f);
@@ -1074,15 +1142,15 @@ namespace Queens.UI
 				{
 					RectTransform cardRt = card.GetComponent<RectTransform>();
 					if (cardRt != null)
-						cardRt.sizeDelta = new Vector2(920f, isPatches ? 1180f : 1040f);
+						cardRt.sizeDelta = new Vector2(920f, isPatches ? 1280f : 1160f);
 
 					RectTransform bRect = bodyTmp.GetComponent<RectTransform>();
 					float topOffset = isWordle ? -256f : (isMiddle ? -358f : (isPatches ? -512f : (isQueens ? -432f : (isLadder ? -440f : (isWheel ? -390f : -120f)))));
 					bRect.offsetMin = new Vector2(48f, 136f);
 					bRect.offsetMax = new Vector2(-48f, topOffset);
 					bodyTmp.enableAutoSizing = true;
-					bodyTmp.fontSizeMin = 20f;
-					bodyTmp.fontSizeMax = 26f;
+					bodyTmp.fontSizeMin = 26f;
+					bodyTmp.fontSizeMax = 35f;
 				}
 
 				if (titleTmp != null)
@@ -1113,6 +1181,8 @@ namespace Queens.UI
 				case GameHowToType.MiddleWord: return tr ? "MIDDLE WORD — NASIL OYNANIR?" : "MIDDLE WORD — HOW TO PLAY";
 				case GameHowToType.WordLadder: return tr ? "KELİME MERDİVENİ — NASIL OYNANIR?" : "WORD LADDER — HOW TO PLAY";
 				case GameHowToType.WordWheel: return tr ? "KELİME ÇARKI — NASIL OYNANIR?" : "WORD WHEEL — HOW TO PLAY";
+				case GameHowToType.Sudoku: return tr ? "SUDOKU — NASIL OYNANIR?" : "SUDOKU — HOW TO PLAY";
+				case GameHowToType.Flow: return tr ? "FLOW — NASIL OYNANIR?" : "FLOW — HOW TO PLAY";
 				default: return tr ? "NASIL OYNANIR?" : "HOW TO PLAY";
 			}
 		}
@@ -1143,8 +1213,16 @@ namespace Queens.UI
 						: "• Transform the top start word into the bottom target word.\n\n• Change only 1 letter per step; each step must be a valid word.\n\n• Every puzzle is solvable in at most 7 steps.\n\n• Use Hint, Undo, or Reset anytime.";
 				case GameHowToType.WordWheel:
 					return tr
-						? "• Alttaki çarkta bulunan harfleri parmağınla birleştirerek yukarıdaki bulmacayı doldur.\n\n• Bulmacada olmayan ama geçerli olan kelimeler Bonus olarak sayılır.\n\n• Ortadaki Karıştır butonuyla harflerin yerini değiştirebilirsin.\n\n• Takıldığında İpucu butonuyla rastgele bir harf açabilirsin."
-						: "• Swipe across the letters in the wheel to form words and fill the crossword above.\n\n• Valid words not in the grid count as Bonus words.\n\n• Tap the center Shuffle button to rearrange the letters.\n\n• Use the Hint button anytime to reveal a random letter.";
+						? "• Alttaki çarkta bulunan harfleri parmağınla birleştirerek yukarıdaki bulmacayı doldur.\n\n• Bulmacada olmayan ama geçerli olan kelimeler Bonus olarak sayılır.\n\n• Ortadaki Karıştır butonuyla harflerin yerini değiştirebilirsin."
+						: "• Swipe across the letters in the wheel to form words and fill the crossword above.\n\n• Valid words not in the grid count as Bonus words.\n\n• Tap the center Shuffle button to rearrange the letters.";
+				case GameHowToType.Sudoku:
+					return tr
+						? "• Her satırda, her sütunda ve her 3x3 kutuda 1'den 9'a kadar tüm rakamlar tam olarak bir kez yer almalıdır.\n\n• Bir kareye dokunup alttaki rakam tuşlarıyla doldur.\n\n• Emin olmadığın aday rakamları yazmak için 'Not' modunu açabilirsin."
+						: "• Fill every row, column, and 3x3 box with the digits 1 to 9 without repeats.\n\n• Tap a cell and choose a digit from the pad below.\n\n• Toggle 'Notes' mode to pencil in candidate digits.";
+				case GameHowToType.Flow:
+					return tr
+						? "• Aynı renkteki iki noktayı parmağınla sürükleyerek birleştir.\n\n• Çizgiler birbirini kesemez ve kazanmak için tahtadaki tüm karelerin dolu olması gerekir.\n\n• Bir yola tekrar dokunarak kısaltabilir veya baştan çizebilirsin."
+						: "• Drag from a colored dot to connect it to its matching dot.\n\n• Paths cannot cross each other, and every square on the board must be filled to win.\n\n• Tap anywhere on a path to trim or redraw it.";
 				default:
 					return string.Empty;
 			}
